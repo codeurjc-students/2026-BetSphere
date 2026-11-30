@@ -83,6 +83,48 @@ public class MatchServiceTest {
     }
 
     @Test
+    void blankFiltersUseTheUnfilteredPage() {
+        var request = PageRequest.of(1, 10);
+        var expected = new PageImpl<Match>(List.of(), request, 0);
+        when(matchRepository.findAll(request)).thenReturn(expected);
+
+        assertEquals(expected, matchService.searchMatches(" \t ", " ", request));
+        assertEquals(expected, matchService.searchMatches(null, null, request));
+        verify(matchRepository, times(2)).findAll(request);
+        verify(matchRepository, Mockito.never()).search(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any());
+    }
+
+    @Test
+    void trimsTheTeamQueryAndPreservesStatusAndPagination() {
+        var request = PageRequest.of(1, 1);
+        var match = new Match("Chelsea", "Arsenal", LocalDateTime.now(), 2.0, 3.0, 4.0, "FINISHED");
+        var expected = new PageImpl<>(List.of(match), request, 2);
+        when(matchRepository.search("cHeLsEa", "FINISHED", null, request)).thenReturn(expected);
+
+        var result = matchService.searchMatches("  cHeLsEa  ", "FINISHED", request);
+
+        assertEquals(expected, result);
+        assertEquals(1, result.getNumber());
+        assertEquals(2, result.getTotalElements());
+        verify(matchRepository).search("cHeLsEa", "FINISHED", null, request);
+    }
+
+    @Test
+    void upcomingSearchUsesTheCurrentTimeAsItsLowerBound() {
+        var request = PageRequest.of(0, 10);
+        var before = LocalDateTime.now();
+        when(matchRepository.search(Mockito.isNull(), Mockito.eq("SCHEDULED"),
+                Mockito.any(LocalDateTime.class), Mockito.eq(request)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        matchService.searchMatches(null, "SCHEDULED", request);
+
+        var date = org.mockito.ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(matchRepository).search(Mockito.isNull(), Mockito.eq("SCHEDULED"), date.capture(), Mockito.eq(request));
+        Assertions.assertThat(date.getValue()).isBetween(before, LocalDateTime.now());
+    }
+
+    @Test
     void rejectsMatchWithMissingRelationshipIds() {
         var match = new Match("Real Madrid", "Barcelona", LocalDateTime.now(), 2.0, 3.0, 4.0, "SCHEDULED");
 

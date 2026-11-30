@@ -182,6 +182,34 @@ class BrowserClientApiIntegrationTest extends BrowserTestSupport {
     }
 
     @Test
+    void matchServiceCombinesSearchAndStatusAcrossPagesFromRealApi(ChromeDriver driver) {
+        var now = LocalDateTime.now();
+        var first = matchRepository.save(new Match("Search United", "First", now, 2.0, 3.0, 4.0, "FINISHED"));
+        var second = matchRepository.save(new Match("Second", "Search United", now, 2.0, 3.0, 4.0, "FINISHED"));
+        matchRepository.save(new Match("Search United", "Upcoming", now.plusDays(1), 2.0, 3.0, 4.0, "SCHEDULED"));
+        driver.get("http://127.0.0.1:" + FRONTEND_PORT + "/matches");
+        driver.manage().timeouts().scriptTimeout(Duration.ofSeconds(30));
+
+        Object result = driver.executeAsyncScript("""
+                const done = arguments[0];
+                import('/app/services/match-service.ts')
+                    .then(async ({ getMatchesPage }) => {
+                        const filters = { query: ' sEaRcH uNiTeD ', status: 'FINISHED' };
+                        const first = await getMatchesPage(0, 1, filters);
+                        const second = await getMatchesPage(1, 1, filters);
+                        const empty = await getMatchesPage(0, 10, { query: 'NoSuchTeam' });
+                        done({ ids: [...first.content, ...second.content].map(match => match.id),
+                            total: second.totalElements, page: second.number, last: second.last,
+                            emptyCount: empty.totalElements, emptyContent: empty.content.length });
+                    })
+                    .catch(error => done({ error: error.message }));
+                """);
+
+        assertThat(result).isEqualTo(Map.of("ids", List.of(first.getId(), second.getId()),
+                "total", 2L, "page", 1L, "last", true, "emptyCount", 0L, "emptyContent", 0L));
+    }
+
+    @Test
     void frontendMatchServiceReadsDetailFromRealApi(ChromeDriver driver) {
         var match = addMatchWithTeams();
         driver.get("http://127.0.0.1:" + FRONTEND_PORT + "/");

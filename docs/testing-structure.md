@@ -18,7 +18,7 @@ Las dos suites de navegador comparten el arranque de Chrome, Vite, Spring, MySQL
 El siguiente comando ejecuta todas las pruebas de Maven. Lánzalo desde `backend` en PowerShell con Docker activo y las dependencias del frontend instaladas.
 
 ```powershell
-.\mvnw.cmd test
+.\mvnw.cmd clean verify
 ```
 
 Este filtro reproduce la selección de Basic Backend CI.
@@ -34,5 +34,24 @@ npm.cmd run test:coverage
 npm.cmd run build
 ```
 
-Full CI ejecuta todas las suites de Maven con `xvfb-run` en Linux y ejecuta Vitest y la compilación del frontend. Los informes de Maven están en `backend/target/surefire-reports/`. Los informes de cobertura están en `backend/target/site/jacoco/` y `frontend/coverage/`.
+Full CI ejecuta `xvfb-run ./mvnw clean verify` en Linux y ejecuta Vitest y la compilación del frontend. La fase `verify` genera el informe de JaCoCo y exige al menos un 70 % de cobertura de líneas en el backend. Vitest exige el mismo mínimo en el cliente. Ejecutar únicamente `mvn test` no alcanza la comprobación de JaCoCo. La ejecución limpia evita reutilizar datos de cobertura de pruebas anteriores.
+
+Los informes de Maven están en `backend/target/surefire-reports/`. Los informes de cobertura están en `backend/target/site/jacoco/` y `frontend/coverage/`. Full CI guarda los informes disponibles en el artefacto `coverage-reports`, incluso si falla un paso anterior. El umbral configurado no demuestra por sí solo el porcentaje: debe consultarse el informe de una ejecución completa del commit evaluado.
+
+## Verificación de la búsqueda de partidos
+
+| Nivel | Prueba y comportamiento |
+| --- | --- |
+| Unitaria del servidor | `MatchServiceTest`: normalización de criterios, delegación al repositorio, paginación y límite temporal de los próximos partidos. |
+| Integración servidor-BD | `MatchIntegrationTest`: búsqueda por local o visitante sin distinguir mayúsculas, filtros combinados, metadatos de paginación, resultados vacíos y exclusión de partidos pasados al buscar próximos encuentros. |
+| E2E de API | `MatchApiE2ETest`: parámetros HTTP `q`, `status`, `page` y `size` contra el servidor y MySQL reales. |
+| Unitaria del cliente | `matches.test.tsx` y `catalog-service.test.ts`: búsqueda y estado al cargar más, limpieza de filtros, codificación de parámetros y señal de cancelación. |
+| Integración cliente-API | `BrowserClientApiIntegrationTest`: el servicio TypeScript consulta la API real con ambos filtros, recorre las páginas y comprueba una búsqueda sin coincidencias. |
+| E2E de interfaz | `BetSphereUiE2ETest`: escritura en el buscador, selección de estado, carga de más resultados sin duplicados y recuperación del listado al limpiar una búsqueda vacía. |
+
+### Última comprobación local: 27/11/2026
+
+En la rama `fix/p3-51-coverage-search-tests`, Vitest completó 88 pruebas en 25 archivos y midió un **77,64 % de cobertura de líneas (521/671)** del cliente. La ejecución usó la configuración de cobertura del proyecto, con workers `threads` y resolución `preserveSymlinks` para evitar una restricción local de arranque de Vite. También pasaron las 21 pruebas unitarias del backend, la comprobación de TypeScript y ESLint.
+
+La integración con MySQL quedó bloqueada por un error de permisos al conectar con el motor Docker desde el entorno de ejecución. Por ello, la cobertura completa del backend y las suites de navegador siguen pendientes de una ejecución completa en una terminal con acceso a Docker o en Full CI. Estos resultados parciales no acreditan todavía el 70 % del backend ni el éxito de las nuevas pruebas de integración y E2E.
 

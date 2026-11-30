@@ -21,6 +21,8 @@ Cambios incorporados para la primera release de la aplicación (`0.1`), pendient
 
 ### Modificado
 
+* **Verificación de cobertura y búsqueda:** Full CI ejecuta `clean verify` para aplicar el umbral de cobertura de líneas del backend y conserva los informes de ambos proyectos. Se amplían las pruebas del buscador en servicios, persistencia, cliente y navegador, incluyendo filtros combinados, paginación y búsquedas vacías.
+
 * **Interfaz:** rediseño de las pantallas del MVP, navegación adaptada a distintos anchos y páginas de error. El calendario de competición muestra sus partidos de diez en diez y la portada y los formularios de cuenta usan un fondo de estadio creado para BetSphere.
 * **API y seguridad:** ampliación de la API REST del catálogo y las cuentas, normalización de respuestas, HTTPS y autorización de operaciones por rol. El listado general de partidos busca por equipo y filtra por estado antes de paginar.
 * **Calidad:** ampliación y reorganización de las pruebas unitarias, de integración y E2E para catálogo, autenticación, perfil, administración e imágenes. Se incorporó ESLint, se fijó un umbral del 70 % de cobertura de líneas en el cliente y se configuró SonarQube Cloud en GitHub Actions. Su primer análisis queda pendiente de activar la integración.

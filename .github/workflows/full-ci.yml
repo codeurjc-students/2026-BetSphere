@@ -63,6 +63,16 @@ jobs:
           echo "::error::Maven Wrapper could not start after 3 attempts."
           exit 1
 
-      - name: Run ALL backend tests (Unit, Integration, System)
+      - name: Run all backend tests and enforce 70% line coverage
         working-directory: ./backend
-        run: xvfb-run ./mvnw test
+        run: xvfb-run ./mvnw clean verify
+
+      - name: Upload coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-reports
+          path: |
+            backend/target/site/jacoco/
+            frontend/coverage/
+          if-no-files-found: warn
