@@ -147,3 +147,7 @@ it.each([true, false])("handles registration with success=%s", async (succeeds) 
     }),
   }));
 });
+
+vi.mock("../../../app/services/csrf-token", () => ({
+  getCsrfHeaders: async () => new Headers({ "X-XSRF-TOKEN": "csrf-test-token" }),
+}));

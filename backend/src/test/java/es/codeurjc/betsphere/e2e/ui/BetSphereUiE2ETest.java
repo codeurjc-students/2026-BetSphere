@@ -178,7 +178,7 @@ class BetSphereUiE2ETest extends BrowserTestSupport {
         var links = wait.until(ExpectedConditions.numberOfElementsToBe(
                 By.cssSelector("a.sport-competition-card"), 3));
 
-        assertThat(links).extracting(link -> link.findElement(By.tagName("strong")).getText())
+        assertThat(links).isNotEmpty().extracting(link -> link.findElement(By.tagName("strong")).getText())
                 .containsExactlyInAnyOrder("Premier League", "La Liga", "Bundesliga");
     }
 

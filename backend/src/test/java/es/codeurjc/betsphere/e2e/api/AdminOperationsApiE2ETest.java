@@ -1,6 +1,7 @@
 package es.codeurjc.betsphere.e2e.api;
 
 import static io.restassured.RestAssured.given;
+import static es.codeurjc.betsphere.support.AuthApiTestSupport.withCsrf;
 import static org.hamcrest.Matchers.hasItem;
 
 import java.util.HashMap;
@@ -130,7 +131,7 @@ class AdminOperationsApiE2ETest {
     }
 
     private String tokenFor(String email, String password) {
-        return given().port(port).contentType(ContentType.JSON)
+        return withCsrf(port).contentType(ContentType.JSON)
                 .body(new LoginRequest(email, password)).post("/api/v1/auth/login")
                 .then().statusCode(200).extract().path("accessToken");
     }

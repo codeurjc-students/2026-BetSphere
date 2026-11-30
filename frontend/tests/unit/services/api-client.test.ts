@@ -43,3 +43,7 @@ it("clears the session and does not retry if the refresh cookie is rejected", as
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([profileUrl, refreshUrl]);
   expect(useAuthStore.getState()).toMatchObject({ accessToken: null, user: null });
 });
+
+vi.mock("../../../app/services/csrf-token", () => ({
+  getCsrfHeaders: async () => new Headers({ "X-XSRF-TOKEN": "csrf-test-token" }),
+}));

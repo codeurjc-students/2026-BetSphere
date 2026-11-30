@@ -6,6 +6,7 @@ import { useAuthStore } from "../stores/auth-store";
 export default function Header() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
   const user = useAuthStore((state) => state.user);
   const clearSession = useAuthStore((state) => state.clearSession);
   const initials = user?.username.slice(0, 1).toLocaleUpperCase("en-US");
@@ -13,11 +14,14 @@ export default function Header() {
   async function handleLogout() {
     try {
       await logout();
-    } finally {
-      clearSession();
-      setOpen(false);
-      navigate("/");
+    } catch (error) {
+      setLogoutError(error instanceof Error ? error.message : "Could not log out.");
+      return;
     }
+    setLogoutError(null);
+    clearSession();
+    setOpen(false);
+    await navigate("/");
   }
 
   return (
@@ -81,6 +85,7 @@ export default function Header() {
                 <button className="header-logout" type="button" onClick={handleLogout}>
                     Sign Out
                 </button>
+                {logoutError && <p role="alert" className="mb-0 text-danger">{logoutError}</p>}
               </>
             ) : (
               <>

@@ -25,7 +25,7 @@ export default function SportPage({ loaderData: sport }: Route.ComponentProps) {
         <h2 className="section-title mb-0">Competitions</h2>
         {countries.length > 1 && (
           <label className="country-filter">
-            Country
+            <span>Country</span>
             <select className="form-select" value={country} onChange={(event) => setCountry(event.target.value)}>
               <option value="">All countries</option>
               {countries.map((name) => <option key={name}>{name}</option>)}

@@ -2,8 +2,10 @@ package es.codeurjc.betsphere.service;
 
 import java.time.LocalDate;
 import java.time.Period;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.regex.Pattern;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -16,6 +18,8 @@ import es.codeurjc.betsphere.repository.UserRepository;
 
 @Service
 public class UserService {
+
+    private static final Pattern WHITESPACE = Pattern.compile("\\s");
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -33,17 +37,17 @@ public class UserService {
     @Transactional
     public User register(User user) {
         // Username
-        if (user.getRealUsername() == null || user.getRealUsername().trim().isEmpty()) {
+        if (user.getUsername() == null || user.getUsername().trim().isEmpty()) {
             throw new IllegalArgumentException("Username cannot be null or empty.");
         }
-        if (user.getRealUsername().length() < 3 || user.getRealUsername().length() > 30) {
+        if (user.getUsername().length() < 3 || user.getUsername().length() > 30) {
             throw new IllegalArgumentException("Username must be between 3 and 30 characters.");
         }
-        if (!user.getRealUsername().matches("^[a-zA-Z0-9_]+$")) {
+        if (!user.getUsername().matches("^[a-zA-Z0-9_]+$")) {
             throw new IllegalArgumentException("Username can only contain letters, numbers and underscores.");
         }
-        if (userRepository.findByUsername(user.getRealUsername()).isPresent()) {
-            throw new IllegalArgumentException("Username '" + user.getRealUsername() + "' is already taken.");
+        if (userRepository.findByUsername(user.getUsername()).isPresent()) {
+            throw new IllegalArgumentException("Username '" + user.getUsername() + "' is already taken.");
         }
 
         // Email
@@ -64,7 +68,7 @@ public class UserService {
         if (user.getPassword().length() < 8 || user.getPassword().length() > 64) {
             throw new IllegalArgumentException("Password must be between 8 and 64 characters long.");
         }
-        if (user.getPassword().matches(".*\\s.*")) {
+        if (WHITESPACE.matcher(user.getPassword()).find()) {
             throw new IllegalArgumentException("Password cannot contain whitespace.");
         }
         if (!user.getPassword().matches("^(?=.*[A-Z])(?=.*[a-z])(?=.*\\d)(?=.*[@$!%*?&#_\\-]).{8,64}$")) {
@@ -75,7 +79,7 @@ public class UserService {
         if (user.getBirthDate() == null) {
             throw new IllegalArgumentException("Birth date is required.");
         }
-        int age = Period.between(user.getBirthDate(), LocalDate.now()).getYears();
+        int age = Period.between(user.getBirthDate(), LocalDate.now(ZoneId.systemDefault())).getYears();
         if (age < 18) {
             throw new IllegalArgumentException("User must be 18 or older.");
         }
@@ -101,14 +105,14 @@ public class UserService {
     public User update(Long id, User partialUser) {
         User existingUser = getUser(id);
 
-        if (partialUser.getRealUsername() != null && !partialUser.getRealUsername().isBlank()) {
-            if (partialUser.getRealUsername().length() < 3 || partialUser.getRealUsername().length() > 30) {
+        if (partialUser.getUsername() != null && !partialUser.getUsername().isBlank()) {
+            if (partialUser.getUsername().length() < 3 || partialUser.getUsername().length() > 30) {
                 throw new IllegalArgumentException("Username must be between 3 and 30 characters.");
             }
-            if (!existingUser.getRealUsername().equals(partialUser.getRealUsername()) && userRepository.findByUsername(partialUser.getRealUsername()).isPresent()) {
+            if (!existingUser.getUsername().equals(partialUser.getUsername()) && userRepository.findByUsername(partialUser.getUsername()).isPresent()) {
                 throw new IllegalArgumentException("Username is already taken.");
             }
-            existingUser.setUsername(partialUser.getRealUsername());
+            existingUser.setUsername(partialUser.getUsername());
         }
 
         if (partialUser.getPassword() != null && !partialUser.getPassword().isBlank()) {
@@ -119,7 +123,7 @@ public class UserService {
         }
 
         if (partialUser.getBirthDate() != null) {
-            int age = Period.between(partialUser.getBirthDate(), LocalDate.now()).getYears();
+            int age = Period.between(partialUser.getBirthDate(), LocalDate.now(ZoneId.systemDefault())).getYears();
             if (age < 18) {
                 throw new IllegalArgumentException("User must be 18 or older.");
             }

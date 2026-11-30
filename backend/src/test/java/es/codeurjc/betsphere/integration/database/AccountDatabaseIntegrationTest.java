@@ -7,6 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import es.codeurjc.betsphere.repository.UserRepository;
+import es.codeurjc.betsphere.security.RepositoryUserDetailsService;
 import es.codeurjc.betsphere.security.jwt.JwtTokenProvider;
 import es.codeurjc.betsphere.security.jwt.UserLoginService;
 import java.time.LocalDate;
@@ -32,6 +33,9 @@ class AccountDatabaseIntegrationTest {
     private AuthenticationManager authenticationManager;
 
     @Autowired
+    private RepositoryUserDetailsService userDetailsService;
+
+    @Autowired
     private JwtTokenProvider tokenProvider;
 
     @Autowired
@@ -54,7 +58,7 @@ class AccountDatabaseIntegrationTest {
 
     @Test
     void refreshResolvesPersistedUser() {
-        var persistedUser = userRepository.findByEmail(EMAIL).orElseThrow();
+        var persistedUser = userDetailsService.loadUserByUsername(EMAIL);
         String refreshToken = tokenProvider.generateRefreshToken(persistedUser);
 
         var result = loginService.refresh(null, null, refreshToken);

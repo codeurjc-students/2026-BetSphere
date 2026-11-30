@@ -39,7 +39,7 @@ function SportRail({ sports }: { sports: SportDTO[] }) {
     const list = rail.current;
     const firstSport = list?.firstElementChild;
     if (!list || !firstSport) return;
-    const gap = parseFloat(getComputedStyle(list).columnGap) || 0;
+    const gap = Number.parseFloat(getComputedStyle(list).columnGap) || 0;
     list.scrollBy({ left: direction * (firstSport.getBoundingClientRect().width + gap) });
   }
 

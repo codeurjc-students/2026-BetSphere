@@ -1,6 +1,7 @@
 package es.codeurjc.betsphere.e2e.api;
 
 import static io.restassured.RestAssured.given;
+import static es.codeurjc.betsphere.support.AuthApiTestSupport.withCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -28,9 +29,17 @@ class LoginApiE2ETest {
     private int port;
 
     @Test
+    void cookieSessionEndpointsRejectRequestsWithoutCsrfToken() {
+        given().port(port).contentType(ContentType.JSON)
+                .body(new LoginRequest(EMAIL, PASSWORD))
+                .post("/api/v1/auth/login").then().statusCode(403);
+        given().port(port).post("/api/v1/auth/refresh").then().statusCode(403);
+        given().port(port).post("/api/v1/auth/logout").then().statusCode(403);
+    }
+
+    @Test
     void loginIssuesTokenAcceptedByAuthenticatedEndpoint() {
-        String token = given()
-                .port(port)
+        String token = withCsrf(port)
                 .contentType(ContentType.JSON)
                 .body(new LoginRequest(EMAIL, PASSWORD))
                 .post("/api/v1/auth/login")
@@ -48,7 +57,7 @@ class LoginApiE2ETest {
 
     @Test
     void loginRejectsIncorrectPassword() {
-        given().port(port).contentType(ContentType.JSON)
+        withCsrf(port).contentType(ContentType.JSON)
                 .body(new LoginRequest(EMAIL, "incorrect"))
                 .post("/api/v1/auth/login")
                 .then().statusCode(401).body("status", equalTo("FAILURE"));
@@ -56,12 +65,12 @@ class LoginApiE2ETest {
 
     @Test
     void refreshCookieRestoresSessionOverHttp() {
-        String cookie = given().port(port).contentType(ContentType.JSON)
+        String cookie = withCsrf(port).contentType(ContentType.JSON)
                 .body(new LoginRequest(EMAIL, PASSWORD))
                 .post("/api/v1/auth/login")
                 .then().statusCode(200).extract().cookie(TokenType.REFRESH_COOKIE_NAME);
 
-        String token = given().port(port).cookie(TokenType.REFRESH_COOKIE_NAME, cookie)
+        String token = withCsrf(port).cookie(TokenType.REFRESH_COOKIE_NAME, cookie)
                 .post("/api/v1/auth/refresh")
                 .then().statusCode(200).body("status", equalTo("SUCCESS"))
                 .extract().path("accessToken");
@@ -69,19 +78,19 @@ class LoginApiE2ETest {
         given().port(port).auth().oauth2(token).get("/api/v1/users/me")
                 .then().statusCode(200).body("email", equalTo(EMAIL));
 
-        given().port(port).cookie(TokenType.REFRESH_COOKIE_NAME, "invalid")
+        withCsrf(port).cookie(TokenType.REFRESH_COOKIE_NAME, "invalid")
                 .post("/api/v1/auth/refresh")
                 .then().statusCode(401).body("status", equalTo("FAILURE"));
     }
 
     @Test
     void logoutExpiresRefreshCookieAndCookieLessSessionCannotRefresh() {
-        String refreshCookie = given().port(port).contentType(ContentType.JSON)
+        String refreshCookie = withCsrf(port).contentType(ContentType.JSON)
                 .body(new LoginRequest(EMAIL, PASSWORD))
                 .post("/api/v1/auth/login")
                 .then().statusCode(200).extract().cookie(TokenType.REFRESH_COOKIE_NAME);
 
-        String setCookie = given().port(port).cookie(TokenType.REFRESH_COOKIE_NAME, refreshCookie)
+        String setCookie = withCsrf(port).cookie(TokenType.REFRESH_COOKIE_NAME, refreshCookie)
                 .post("/api/v1/auth/logout")
                 .then().statusCode(200).body("status", equalTo("SUCCESS"))
                 .extract().header("Set-Cookie");
@@ -91,6 +100,6 @@ class LoginApiE2ETest {
         assertThat(expiredCookie.getValue()).isEmpty();
         assertThat(expiredCookie.getPath()).isEqualTo("/");
         assertThat(expiredCookie.hasExpired()).isTrue();
-        given().port(port).post("/api/v1/auth/refresh").then().statusCode(400);
+        withCsrf(port).post("/api/v1/auth/refresh").then().statusCode(400);
     }
 }
