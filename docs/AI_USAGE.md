@@ -656,3 +656,19 @@ A medida que avance el desarrollo de BetSphere, se irá detallando en este docum
 * **Complementos a la herramienta:** Generación de PNG con System.Drawing, Git y Maven para preparar y verificar los recursos empaquetados.
 * **Ficheros de contexto:** `DatabaseInitializer`, `ImageStorageService`, `backend/src/main/resources/demo-images/`, `frontend/public/matchday-pitch.jpg` y los [créditos de imágenes](../backend/src/main/resources/demo-images/CREDITS.md).
 * **Herramientas basadas en ficheros (Spec Driven Development):** Se utilizaron el requisito de datos de ejemplo de la rúbrica y los recursos visuales de la aplicación para definir e integrar las imágenes.
+
+### [Registro 42] - Comprobación de cobertura y pruebas del buscador
+
+* **Fecha:** 27/11/2026
+* **Fase:** 3: Control de calidad y revisión de la rúbrica.
+* **Objetivo:** Exigir el mínimo de cobertura en CI y completar la verificación de la búsqueda de partidos en las distintas capas.
+* **Herramienta:** ChatGPT / Codex
+* **Versión concreta:** GPT-6.2 Sol.
+* **Configuración de la herramienta:** Agente con acceso al repositorio y ejecución de comandos y pruebas locales.
+* **Cómo ha sido usada:**
+  * Se modificó Full CI para ejecutar `clean verify`, comprobar el umbral de JaCoCo y conservar los informes de cobertura del cliente y del servidor.
+  * Se ampliaron las pruebas del buscador en el servicio Java, la integración con MySQL, el servicio TypeScript, la interfaz con Vitest y las suites de navegador contra la API real.
+  * Se verificaron 88 pruebas del cliente, con un 77,64 % de cobertura de líneas, y 21 pruebas unitarias del servidor. Se documentó el bloqueo de acceso a Docker que impidió verificar las nuevas pruebas de integración y navegador y medir la cobertura completa del backend.
+* **Complementos a la herramienta:** PowerShell, Maven, JUnit, Mockito, Vitest, TypeScript, ESLint y Git.
+* **Ficheros de contexto:** `.github/workflows/full-ci.yml`, `backend/pom.xml`, `MatchService`, `MatchRepository`, pruebas de búsqueda, `docs/testing-structure.md` y guía de desarrollo.
+* **Herramientas basadas en ficheros (Spec Driven Development):** La rúbrica de la Fase 3 y los criterios del issue de cobertura y búsqueda se utilizaron para definir los cambios y distinguir resultados verificados de comprobaciones pendientes.

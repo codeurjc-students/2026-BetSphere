@@ -67,4 +67,38 @@ class MatchIntegrationTest {
         assertEquals(2, page.getTotalElements());
         assertTrue(page.isLast());
     }
+
+    @Test
+    void searchesEitherTeamIgnoringCaseAndPaginatesOnlyMatchingStatuses() {
+        matchRepository.deleteAll();
+        var now = LocalDateTime.now();
+        matchRepository.save(new Match("Chelsea", "Liverpool", now, 2.0, 3.0, 4.0, "FINISHED"));
+        var second = matchRepository.save(new Match("Arsenal", "Chelsea", now, 2.0, 3.0, 4.0, "FINISHED"));
+        matchRepository.save(new Match("Chelsea", "Everton", now.plusDays(1), 2.0, 3.0, 4.0, "SCHEDULED"));
+        matchRepository.save(new Match("Arsenal", "Everton", now, 2.0, 3.0, 4.0, "FINISHED"));
+
+        var page = matchService.searchMatches(" cHeLsEa ", "FINISHED", PageRequest.of(1, 1, Sort.by("id")));
+
+        assertEquals(List.of(second.getId()), page.map(Match::getId).getContent());
+        assertEquals(2, page.getTotalElements());
+        assertEquals(1, page.getNumber());
+        assertTrue(page.isLast());
+        assertEquals(3, matchService.searchMatches("Chelsea", null, PageRequest.of(0, 10)).getTotalElements());
+        assertEquals(3, matchService.searchMatches(null, "FINISHED", PageRequest.of(0, 10)).getTotalElements());
+        assertTrue(matchService.searchMatches("NoSuchTeam", "FINISHED", PageRequest.of(0, 10)).isEmpty());
+    }
+
+    @Test
+    void upcomingSearchExcludesPastScheduledAndFutureFinishedMatches() {
+        matchRepository.deleteAll();
+        var now = LocalDateTime.now();
+        matchRepository.save(new Match("Chelsea", "Liverpool", now.minusDays(1), 2.0, 3.0, 4.0, "SCHEDULED"));
+        var upcoming = matchRepository.save(new Match("Arsenal", "Chelsea", now.plusDays(1), 2.0, 3.0, 4.0, "SCHEDULED"));
+        matchRepository.save(new Match("Chelsea", "Everton", now.plusDays(2), 2.0, 3.0, 4.0, "FINISHED"));
+
+        var page = matchService.searchMatches("Chelsea", "SCHEDULED", PageRequest.of(0, 10, Sort.by("id")));
+
+        assertEquals(List.of(upcoming.getId()), page.map(Match::getId).getContent());
+        assertEquals(1, page.getTotalElements());
+    }
 }

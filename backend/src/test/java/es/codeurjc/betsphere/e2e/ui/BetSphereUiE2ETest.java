@@ -66,6 +66,47 @@ class BetSphereUiE2ETest extends BrowserTestSupport {
     }
 
     @Test
+    void searchAndStatusFiltersSurviveLoadingMoreAndCanBeCleared(ChromeDriver driver) {
+        for (int i = 1; i <= 11; i++) {
+            matchRepository.save(new Match(i % 2 == 0 ? "Search United" : "Opponent " + i,
+                    i % 2 == 0 ? "Opponent " + i : "Search United",
+                    LocalDateTime.now().minusDays(i), 2.0, 3.0, 4.0, "FINISHED"));
+        }
+        matchRepository.save(new Match("Search United", "Future Opponent",
+                LocalDateTime.now().plusDays(1), 2.0, 3.0, 4.0, "SCHEDULED"));
+        driver.get("http://127.0.0.1:" + FRONTEND_PORT + "/matches");
+        var wait = new WebDriverWait(driver, Duration.ofSeconds(60));
+        By search = By.cssSelector("input[type='search']");
+        By loadMore = By.xpath("//button[normalize-space()='Load more']");
+        wait.until(ExpectedConditions.visibilityOfElementLocated(search)).sendKeys("sEaRcH uNiTeD");
+        wait.until(ExpectedConditions.urlContains("q="));
+        wait.until(ExpectedConditions.elementToBeClickable(By.xpath("//button[normalize-space()='Finished']"))).click();
+        wait.until(ExpectedConditions.urlContains("status=finished"));
+        wait.until(ExpectedConditions.numberOfElementsToBe(MATCH_LINKS, 10));
+        wait.until(webDriver -> webDriver.findElements(MATCH_LINKS).stream()
+                .allMatch(row -> row.getText().contains("FINISHED")));
+        var firstPage = driver.findElements(MATCH_LINKS).stream().map(row -> row.getAttribute("href")).toList();
+
+        wait.until(ExpectedConditions.elementToBeClickable(loadMore)).sendKeys(Keys.ENTER);
+
+        var allMatches = wait.until(ExpectedConditions.numberOfElementsToBe(MATCH_LINKS, 11));
+        assertThat(allMatches).extracting(row -> row.getAttribute("href"))
+                .startsWith(firstPage.toArray(String[]::new)).doesNotHaveDuplicates();
+        assertThat(allMatches).allSatisfy(row -> assertThat(row.getText()).contains("Search United", "FINISHED"));
+        wait.until(ExpectedConditions.numberOfElementsToBe(loadMore, 0));
+
+        driver.findElement(search).sendKeys(Keys.chord(Keys.CONTROL, "a"), "NoSuchTeam");
+        wait.until(ExpectedConditions.visibilityOfElementLocated(By.xpath("//p[normalize-space()='No matches available.']")));
+        assertThat(driver.findElements(MATCH_LINKS)).isEmpty();
+        wait.until(ExpectedConditions.elementToBeClickable(By.xpath("//button[normalize-space()='Clear filters']"))).click();
+        wait.until(webDriver -> !webDriver.getCurrentUrl().contains("q=") && !webDriver.getCurrentUrl().contains("status="));
+        wait.until(ExpectedConditions.numberOfElementsToBe(MATCH_LINKS, 10));
+        assertThat(driver.findElement(search).getAttribute("value")).isEmpty();
+        assertThat(driver.findElement(By.xpath("//button[normalize-space()='All']")).getAttribute("aria-pressed"))
+                .isEqualTo("true");
+    }
+
+    @Test
     void registrationFormRejectsMinorAndAcceptsAdult(ChromeDriver driver) {
         driver.get("http://127.0.0.1:" + FRONTEND_PORT + "/register");
         var wait = new WebDriverWait(driver, Duration.ofSeconds(30));

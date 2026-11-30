@@ -33,6 +33,24 @@ it("requests the selected match page and preserves its pagination metadata", asy
   expect(fetchMock.mock.calls.map(([input]) => input)).toEqual(["/api/v1/matches/?page=2&size=5"]);
 });
 
+it("encodes match search filters and forwards the cancellation signal", async () => {
+  const page = { content: [], number: 1, last: true, totalElements: 0 };
+  const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json(page));
+  vi.stubGlobal("fetch", fetchMock);
+  const controller = new AbortController();
+
+  await expect(getMatchesPage(1, 10, {
+    query: "  City & United  ", status: "FINISHED", signal: controller.signal,
+  })).resolves.toEqual(page);
+
+  const [input, options] = fetchMock.mock.calls[0];
+  const url = new URL(String(input), "https://betsphere.test");
+  expect(url.searchParams.get("q")).toBe("City & United");
+  expect(url.searchParams.get("status")).toBe("FINISHED");
+  expect(url.searchParams.get("page")).toBe("1");
+  expect(options?.signal).toBe(controller.signal);
+});
+
 const detailReaders = [
   { resource: "sports", read: getSport, item: { id: 7, name: "Football" } },
   { resource: "competitions", read: getCompetition, item: { id: 7, name: "La Liga" } },

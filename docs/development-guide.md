@@ -588,7 +588,7 @@ sports_index ..> format_date
 | E2E de API | REST Assured prueba operaciones HTTP de catálogo, autenticación, cuentas, administración e imágenes. |
 | E2E de interfaz | Selenium comprueba recorridos de usuario en Chrome con cliente, servidor y servicios reales de prueba. |
 
-Maven escribe los resultados de Surefire en `backend/target/surefire-reports/` y JaCoCo genera cobertura en `backend/target/site/jacoco/`. Vitest genera cobertura en `frontend/coverage/`. Los porcentajes dependen del commit y de la ejecución consultada. La [estructura de pruebas](testing-structure.md) identifica las suites y sus comandos.
+Maven escribe los resultados de Surefire en `backend/target/surefire-reports/` y JaCoCo genera cobertura en `backend/target/site/jacoco/`. Vitest genera cobertura en `frontend/coverage/`. Full CI ejecuta `clean verify` para exigir el mínimo del 70 % de cobertura de líneas del backend; Vitest exige el mismo umbral para el cliente. Los informes disponibles se conservan en el artefacto `coverage-reports`. Los porcentajes dependen del commit y de la ejecución consultada. La [estructura de pruebas](testing-structure.md) identifica las suites, los comandos y la comprobación del buscador en los seis niveles de pruebas.
 
 ### Análisis estático con SonarQube Cloud
 
