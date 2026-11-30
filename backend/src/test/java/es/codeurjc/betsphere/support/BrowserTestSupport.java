@@ -39,10 +39,9 @@ import java.util.concurrent.TimeUnit;
 import org.springframework.test.annotation.DirtiesContext;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT)
-@TestPropertySource(properties = {
-    "server.port=8080",
-    "server.ssl.enabled=false"
-})
+@TestPropertySource(
+        locations = "classpath:demo-test-accounts.properties",
+        properties = {"server.port=8080", "server.ssl.enabled=false"})
 @Testcontainers
 @ExtendWith(SeleniumJupiter.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)

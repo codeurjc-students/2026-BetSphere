@@ -22,7 +22,9 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@TestPropertySource(properties = {"server.port=0", "server.ssl.enabled=false"})
+@TestPropertySource(
+        locations = "classpath:demo-test-accounts.properties",
+        properties = {"server.port=0", "server.ssl.enabled=false"})
 @Testcontainers
 class AdminImageApiE2ETest {
 

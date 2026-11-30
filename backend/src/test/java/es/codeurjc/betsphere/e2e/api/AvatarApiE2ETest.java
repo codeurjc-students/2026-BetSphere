@@ -22,7 +22,9 @@ import io.restassured.http.ContentType;
 import es.codeurjc.betsphere.support.MinioTestStorage;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@TestPropertySource(properties = {"server.port=0", "server.ssl.enabled=false"})
+@TestPropertySource(
+        locations = "classpath:demo-test-accounts.properties",
+        properties = {"server.port=0", "server.ssl.enabled=false"})
 @Testcontainers
 class AvatarApiE2ETest {
 
