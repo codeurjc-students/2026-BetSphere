@@ -78,6 +78,18 @@ export default function AdminPage({ loaderData }: Route.ComponentProps) {
   const [form, setForm] = useState<Record<string, string>>({});
   const [formOpen, setFormOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Item | null>(null);
+
+  useEffect(() => {
+    if (!pendingDelete) return;
+    function dismissOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setPendingDelete(null);
+        setDeleteError("");
+      }
+    }
+    document.addEventListener("keydown", dismissOnEscape);
+    return () => document.removeEventListener("keydown", dismissOnEscape);
+  }, [pendingDelete]);
   const fetcher = useFetcher<AdminResponse>();
   const [lastResponse, setLastResponse] = useState(fetcher.data);
   const [pagination, setPagination] = useState({ loaderData, pages: {} as AdditionalPages });
@@ -211,7 +223,7 @@ export default function AdminPage({ loaderData }: Route.ComponentProps) {
       })}</div><div className="d-flex justify-content-end gap-2 mt-4"><button type="button" className="btn btn-outline-light" onClick={() => { setForm({}); setEditing(null); setFormOpen(false); setFormError(""); }}>Cancel</button><button type="submit" className="btn btn-brand" disabled={fetcher.state !== "idle"}>{fetcher.state !== "idle" ? "Saving…" : "Save"}</button></div></fetcher.Form>
     </section>}
     {pendingDelete && <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) { setPendingDelete(null); setDeleteError(""); } }}>
-      <section className="admin-modal surface-card" role="dialog" aria-modal="true" aria-labelledby="admin-delete-title" aria-describedby="admin-delete-description" onKeyDown={(event) => { if (event.key === "Escape") { setPendingDelete(null); setDeleteError(""); } }}>
+      <section className="admin-modal surface-card" role="dialog" aria-modal="true" aria-labelledby="admin-delete-title" aria-describedby="admin-delete-description">
         <div className="admin-modal-icon" aria-hidden="true">!</div>
         <div className="eyebrow">Confirm action</div>
         <h2 className="h4 fw-bold mt-2" id="admin-delete-title">Delete this record?</h2>

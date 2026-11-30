@@ -62,7 +62,7 @@ export default function MatchList({ loaderData }: Route.ComponentProps) {
   function loadNextPage() {
     const next = new URLSearchParams(params);
     next.set("page", String(page.number + 1));
-    fetcher.load(`${location.pathname}?${next}`);
+    void fetcher.load(`${location.pathname}?${next}`);
   }
 
   return (

@@ -35,3 +35,7 @@ it("preserves the network error message when the refresh request fails", async (
     name: "AuthTokenError", status: 0, message: "Network unavailable",
   });
 });
+
+vi.mock("../../../app/services/csrf-token", () => ({
+  getCsrfHeaders: async () => new Headers({ "X-XSRF-TOKEN": "csrf-test-token" }),
+}));

@@ -1,6 +1,7 @@
 package es.codeurjc.betsphere.service;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
@@ -41,7 +42,7 @@ public class MatchService {
         if (team == null && gameStatus == null) {
             return getAllMatches(pageable);
         }
-        LocalDateTime fromDate = "SCHEDULED".equals(gameStatus) ? LocalDateTime.now() : null;
+        LocalDateTime fromDate = "SCHEDULED".equals(gameStatus) ? LocalDateTime.now(ZoneId.systemDefault()) : null;
         return matchRepo.search(team, gameStatus, fromDate, pageable);
     }
 

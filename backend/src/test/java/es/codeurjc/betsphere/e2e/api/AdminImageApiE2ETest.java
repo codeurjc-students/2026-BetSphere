@@ -1,6 +1,7 @@
 package es.codeurjc.betsphere.e2e.api;
 
 import static io.restassured.RestAssured.given;
+import static es.codeurjc.betsphere.support.AuthApiTestSupport.withCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 
@@ -21,7 +22,9 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@TestPropertySource(properties = {"server.port=0", "server.ssl.enabled=false"})
+@TestPropertySource(
+        locations = "classpath:demo-test-accounts.properties",
+        properties = {"server.port=0", "server.ssl.enabled=false"})
 @Testcontainers
 class AdminImageApiE2ETest {
 
@@ -88,7 +91,7 @@ class AdminImageApiE2ETest {
     }
 
     private String tokenFor(String email, String password) {
-        return given().port(port).contentType(ContentType.JSON).body(new LoginRequest(email, password))
+        return withCsrf(port).contentType(ContentType.JSON).body(new LoginRequest(email, password))
                 .post("/api/v1/auth/login").then().statusCode(200).extract().path("accessToken");
     }
 }

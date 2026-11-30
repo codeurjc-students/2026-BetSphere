@@ -3,7 +3,7 @@
     "_postman_id": "83e91e46-e555-46ef-98fc-b7aaa93d6415",
     "name": "BetSphere API — 0.1",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Phase 3 API. Import this collection and run the folders in order with the application and seeded data running. base_url uses HTTPS on port 443. Included credentials belong to the public demo accounts. Tokens and IDs are saved in collection variables. Postman manages the RefreshToken cookie automatically; refresh uses the most recent login session.\n\nWrite requests use demo_* IDs captured from records created by this collection. Each run creates and deletes test data. Set the repository root as the Postman working directory or select a file in Body > form-data > file before sending the four upload requests. The example file is the catalog football PNG. After a partial run, finish the Cleanup folder using the captured IDs.\n\nThe demo server uses a self-signed certificate. Configure certificate trust in your client before sending requests. Keep tokens local and clear them before exporting the collection."
+    "description": "Phase 3 API. Import this collection and run the folders in order with the application and seeded data running. base_url uses HTTPS on port 443. Set admin_password and user_password locally to the passwords configured when seeding the demo accounts. Tokens and IDs are saved in collection variables. Postman manages the RefreshToken cookie automatically; refresh uses the most recent login session.\n\nWrite requests use demo_* IDs captured from records created by this collection. Each run creates and deletes test data. Set the repository root as the Postman working directory or select a file in Body > form-data > file before sending the four upload requests. The example file is the catalog football PNG. After a partial run, finish the Cleanup folder using the captured IDs.\n\nThe demo server uses a self-signed certificate. Configure certificate trust in your client before sending requests. Keep tokens local and clear them before exporting the collection."
   },
   "item": [
     {
@@ -3079,7 +3079,7 @@
     },
     {
       "key": "admin_password",
-      "value": "admin123",
+      "value": "",
       "type": "string"
     },
     {
@@ -3089,7 +3089,7 @@
     },
     {
       "key": "user_password",
-      "value": "user123",
+      "value": "",
       "type": "string"
     },
     {
@@ -3191,6 +3191,24 @@
       "key": "demo_match_date",
       "value": "",
       "type": "string"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const url = pm.variables.replaceIn(pm.request.url.toString());",
+          "if (pm.request.method === \"POST\" && /\\/auth\\/(?:login|refresh|logout)$/.test(url)) {",
+          "  const api = pm.variables.replaceIn(\"{{base_url}}\");",
+          "  const response = await pm.sendRequest(api + \"/auth/csrf\");",
+          "  if (response.code !== 200) throw new Error(\"Could not retrieve the CSRF token.\");",
+          "  const { headerName, token } = response.json();",
+          "  pm.request.headers.upsert({ key: headerName, value: token });",
+          "}"
+        ]
+      }
     }
   ]
 }

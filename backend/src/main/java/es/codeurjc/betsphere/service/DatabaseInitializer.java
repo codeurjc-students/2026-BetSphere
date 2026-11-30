@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -14,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -45,6 +47,8 @@ public class DatabaseInitializer implements ApplicationRunner {
     private final SportRepository sportRepository;
     private final CompetitionRepository competitionRepository;
     private final ImageStorageService imageStorage;
+    private final String demoAdminPassword;
+    private final String demoUserPassword;
 
     public DatabaseInitializer(MatchRepository matchRepository,
             UserRepository userRepository,
@@ -52,7 +56,9 @@ public class DatabaseInitializer implements ApplicationRunner {
             TeamRepository teamRepository,
             SportRepository sportRepository,
             CompetitionRepository competitionRepository,
-            ImageStorageService imageStorage) {
+            ImageStorageService imageStorage,
+            @Value("${betsphere.seeder.admin-password:${BETSPHERE_DEMO_ADMIN_PASSWORD:}}") String demoAdminPassword,
+            @Value("${betsphere.seeder.user-password:${BETSPHERE_DEMO_USER_PASSWORD:}}") String demoUserPassword) {
         this.matchRepository = matchRepository;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
@@ -60,6 +66,8 @@ public class DatabaseInitializer implements ApplicationRunner {
         this.sportRepository = sportRepository;
         this.competitionRepository = competitionRepository;
         this.imageStorage = imageStorage;
+        this.demoAdminPassword = demoAdminPassword;
+        this.demoUserPassword = demoUserPassword;
     }
 
     @Override
@@ -96,33 +104,34 @@ public class DatabaseInitializer implements ApplicationRunner {
         addTeams(atpTour, nadal, alcaraz);
 
         // Add missing example matches without duplicating them on every startup.
-        createMatchIfMissing("Manchester City", "Arsenal", LocalDateTime.now().plusDays(2), 1.95, 3.60, 4.00,
+        LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+        createMatchIfMissing("Manchester City", "Arsenal", now.plusDays(2), 1.95, 3.60, 4.00,
                 "SCHEDULED", manCity, arsenal, premierLeague);
-        createMatchIfMissing("Liverpool", "Manchester City", LocalDateTime.now().plusDays(4), 2.45, 3.50, 2.70,
+        createMatchIfMissing("Liverpool", "Manchester City", now.plusDays(4), 2.45, 3.50, 2.70,
                 "SCHEDULED", liverpool, manCity, premierLeague);
-        createMatchIfMissing("Real Madrid", "Barcelona", LocalDateTime.now().plusDays(3), 2.10, 3.40, 3.10,
+        createMatchIfMissing("Real Madrid", "Barcelona", now.plusDays(3), 2.10, 3.40, 3.10,
                 "SCHEDULED", realMadrid, barcelona, laLiga);
-        createMatchIfMissing("Atletico Madrid", "Real Madrid", LocalDateTime.now().plusDays(6), 2.80, 3.20, 2.45,
+        createMatchIfMissing("Atletico Madrid", "Real Madrid", now.plusDays(6), 2.80, 3.20, 2.45,
                 "SCHEDULED", atletico, realMadrid, laLiga);
-        createMatchIfMissing("Bayern Munich", "Borussia Dortmund", LocalDateTime.now().plusDays(5), 1.60, 4.20, 5.50,
+        createMatchIfMissing("Bayern Munich", "Borussia Dortmund", now.plusDays(5), 1.60, 4.20, 5.50,
                 "SCHEDULED", bayern, dortmund, bundesliga);
-        createMatchIfMissing("ALBA Berlin", "Olympiacos", LocalDateTime.now().plusDays(7), 2.60, 0.0, 1.50,
+        createMatchIfMissing("ALBA Berlin", "Olympiacos", now.plusDays(7), 2.60, 0.0, 1.50,
                 "SCHEDULED", alba, olympiacos, euroleague);
-        createMatchIfMissing("Rafael Nadal", "Carlos Alcaraz", LocalDateTime.now().plusDays(8), 3.20, 0.0, 1.30,
+        createMatchIfMissing("Rafael Nadal", "Carlos Alcaraz", now.plusDays(8), 3.20, 0.0, 1.30,
                 "SCHEDULED", nadal, alcaraz, atpTour);
 
         // Users
-        if (userRepository.count() == 0) {
+        if (userRepository.count() == 0 && !demoAdminPassword.isBlank() && !demoUserPassword.isBlank()) {
             User admin = new User();
             admin.setUsername("admin");
             admin.setEmail("admin@betsphere.com");
-            admin.setPassword(passwordEncoder.encode("admin123"));
+            admin.setPassword(passwordEncoder.encode(demoAdminPassword));
             admin.setRole(List.of("ROLE_ADMIN", "ROLE_REGISTERED"));
 
             User user = new User();
             user.setUsername("user");
             user.setEmail("user@betsphere.com");
-            user.setPassword(passwordEncoder.encode("user123"));
+            user.setPassword(passwordEncoder.encode(demoUserPassword));
             user.setRole(List.of("ROLE_REGISTERED"));
 
             userRepository.saveAll(List.of(admin, user));

@@ -44,8 +44,8 @@ export default function ProfilePage({ loaderData: user }: Route.ComponentProps) 
   return (
     <main className="container-xl arena-page account-page">
       <header className="arena-hero account-hero">
-        <div className="profile-avatar" aria-label={`${user.username}'s avatar`}>
-          {avatarUrl ? <img src={avatarUrl} alt={`${user.username}'s photo`} /> : initials}
+        <div className="profile-avatar">
+          {avatarUrl ? <img src={avatarUrl} alt={`${user.username}'s avatar`} /> : initials}
         </div>
         <div>
           <h1 className="page-title">My Profile</h1>
@@ -58,7 +58,7 @@ export default function ProfilePage({ loaderData: user }: Route.ComponentProps) 
                 if (file) {
                   const body = new FormData();
                   body.append("avatar", file);
-                  fetcher.submit(body, { method: "post", encType: "multipart/form-data" });
+                  void fetcher.submit(body, { method: "post", encType: "multipart/form-data" });
                 }
                 event.target.value = "";
               }} />

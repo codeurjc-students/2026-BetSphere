@@ -62,7 +62,7 @@ it("updates the profile photo and the current session after uploading", async ()
   fireEvent.change(await screen.findByLabelText("Change photo"), { target: { files: [file] } });
 
   expect(await screen.findByRole("status")).toHaveTextContent("Profile photo updated.");
-  expect(screen.getByRole("img", { name: "fan's photo" })).toHaveAttribute("src", avatarUrl);
+  expect(screen.getByRole("img", { name: "fan's avatar" })).toHaveAttribute("src", avatarUrl);
   expect(useAuthStore.getState().user?.avatarUrl).toBe(avatarUrl);
   expect(upload).toHaveBeenCalledOnce();
 });

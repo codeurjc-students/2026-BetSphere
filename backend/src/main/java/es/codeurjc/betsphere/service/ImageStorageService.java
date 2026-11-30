@@ -1,6 +1,8 @@
 package es.codeurjc.betsphere.service;
 
 import java.io.IOException;
+import java.util.Arrays;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -22,7 +24,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 @Service
 public class ImageStorageService {
 
-    private static final long MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+    private static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
     private static final Set<String> ALLOWED_IMAGE_TYPES = Set.of(
             MediaType.IMAGE_JPEG_VALUE,
             MediaType.IMAGE_PNG_VALUE,
@@ -120,5 +122,24 @@ public class ImageStorageService {
         return new StoredImage(response.asByteArray(), contentType == null ? MediaType.APPLICATION_OCTET_STREAM_VALUE : contentType);
     }
 
-    public record StoredImage(byte[] bytes, String contentType) {}
+    public record StoredImage(byte[] bytes, String contentType) {
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof StoredImage image
+                    && Arrays.equals(bytes, image.bytes)
+                    && Objects.equals(contentType, image.contentType);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Arrays.hashCode(bytes) + Objects.hashCode(contentType);
+        }
+
+        @Override
+        public String toString() {
+            return "StoredImage[byteCount=" + (bytes == null ? 0 : bytes.length)
+                    + ", contentType=" + contentType + "]";
+        }
+    }
 }
