@@ -684,6 +684,8 @@ Si el contenedor MySQL ya existe, reutilízalo con `docker start mysql-betsphere
 
 Desde `backend/`, copia [`.env.template`](../backend/.env.template) a `.env` y rellena la configuración local. Para el contenedor de ejemplo usa `DB_HOST=localhost`, `DB_PORT=3306`, `DB_NAME=betsphere` y `DB_USER=root`, junto con la contraseña elegida al crear MySQL. Los valores `S3_*` deben corresponder a la instancia de MinIO. Las variables `KEYSTORE_PASSWORD` y `KEYSTORE_SECRET` deben corresponder a `backend/src/main/resources/keystore.jks`. Guarda los valores propios fuera del control de versiones.
 
+Si necesitas las cuentas de demostración, rellena `BETSPHERE_DEMO_ADMIN_PASSWORD` y `BETSPHERE_DEMO_USER_PASSWORD` en `backend/.env` antes de arrancar. Con el inicializador activo, deben estar definidas las dos contraseñas y la tabla de usuarios debe estar vacía. Consulta [los correos de acceso y el comportamiento con datos existentes](execution.md#datos-y-cuentas-de-ejemplo).
+
 ```powershell
 cd backend
 .\mvnw.cmd spring-boot:run

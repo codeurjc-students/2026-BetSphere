@@ -39,19 +39,22 @@ MINIO_ROOT_USER=minioadmin
 MINIO_ROOT_PASSWORD=minioadmin
 S3_REGION=us-east-1
 S3_BUCKET=betsphere-images
-KEYSTORE_PASSWORD=PENDIENTE_CONTRASENA_DEL_ALMACEN
-KEYSTORE_SECRET=PENDIENTE_CONTRASENA_DE_LA_CLAVE
+KEYSTORE_PASSWORD=
+KEYSTORE_SECRET=
+BETSPHERE_DEMO_ADMIN_PASSWORD=
+BETSPHERE_DEMO_USER_PASSWORD=
 ```
 
 La contraseña MySQL anterior es un valor público de demostración, elegido para esta guía. En una base vacía, el Compose configura tanto MySQL como la aplicación con ese mismo valor. `DB_USER=root` corresponde a la cuenta que inicializa el servicio MySQL incluido. `DB_CONFIG=update` permite crear las tablas durante el primer arranque. Los valores de MinIO, la región y el bucket coinciden con los predeterminados del Compose.
 
-**Pendiente antes de ejecutar:** los dos valores `PENDIENTE_...` son marcadores y deben sustituirse por las contraseñas correspondientes al almacén `keystore.jks` incluido en la imagen. La configuración de demostración quedará completa cuando se determine qué credenciales del keystore se pueden distribuir públicamente. No se han copiado contraseñas privadas en este documento.
 
 `keystore.jks` contiene el certificado HTTPS y su clave privada. `KEYSTORE_PASSWORD` desbloquea el almacén y `KEYSTORE_SECRET` desbloquea la clave. Cambiar únicamente las variables del `.env` no modifica las contraseñas del archivo.
 
+Si quieres entrar con las cuentas de demostración, rellena las dos variables `BETSPHERE_DEMO_*` con contraseñas propias antes de arrancar la aplicación por primera vez. Estas variables requieren una versión de la aplicación y del Compose que las incluya. Consulta [Datos y cuentas de ejemplo](#datos-y-cuentas-de-ejemplo) para conocer los correos y las condiciones de creación.
+
 Para reutilizar una base ya inicializada, conserva sus credenciales originales en lugar de sustituirlas por las de esta demostración. Cambiar `DB_PASSWORD` no actualiza la contraseña guardada en un volumen existente. Conserva también el bucket y las credenciales de MinIO de esa instalación.
 
-El `.env` con valores propios debe permanecer fuera de Git. Los valores públicos de demostración son adecuados para pruebas locales; el despliegue externo debe utilizar credenciales propias. El Compose y el Dockerfile originales se mantienen sin cambios.
+El `.env` con valores propios debe permanecer fuera de Git. Los valores públicos de demostración son adecuados para pruebas locales. El despliegue externo debe utilizar credenciales propias.
 
 ## Última build de desarrollo
 
@@ -102,14 +105,14 @@ El inicializador de la aplicación está activado por defecto. En una base vací
 | Basketball | EuroLeague. |
 | Tennis | ATP Tour. |
 
-Incluye encuentros como Manchester City-Arsenal, Real Madrid-Barcelona, ALBA Berlin-Olympiacos y Rafael Nadal-Carlos Alcaraz. Para crear las cuentas de demostración en una base vacía, añade las dos variables siguientes al `.env` antes de arrancar la aplicación y asigna una contraseña propia a cada una.
+Incluye encuentros como Manchester City-Arsenal, Real Madrid-Barcelona, ALBA Berlin-Olympiacos y Rafael Nadal-Carlos Alcaraz. Con el inicializador activo y la tabla de usuarios vacía, la aplicación crea estas dos cuentas si ambas variables de contraseña tienen valor.
 
 | Perfil | Correo de acceso | Variable para la contraseña |
 | --- | --- | --- |
 | Administrador | `admin@betsphere.com` | `BETSPHERE_DEMO_ADMIN_PASSWORD` |
 | Usuario registrado | `user@betsphere.com` | `BETSPHERE_DEMO_USER_PASSWORD` |
 
-Si omites una de las dos variables, se carga el catálogo sin crear las cuentas de ejemplo. En instalaciones que ya las tengan, cambia las contraseñas de esas cuentas en la base existente mediante una operación de administración. Modificar el `.env` solo afecta a la creación inicial de cuentas.
+Si una variable queda vacía, se carga el catálogo sin crear las cuentas de ejemplo. Si la tabla ya contiene cualquier usuario, el inicializador omite la creación de ambas cuentas. Las cuentas existentes conservan sus contraseñas al cambiar el `.env`. Para cambiarlas, actualiza esas cuentas en la instalación existente.
 
 Los clientes que llamen por HTTP a `POST /api/v1/auth/login`, `/refresh` o `/logout` deben solicitar antes `GET /api/v1/auth/csrf`, conservar la cookie y enviar el valor `token` en la cabecera que indica `headerName`. La interfaz de BetSphere y la colección Postman realizan este paso.
 
