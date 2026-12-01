@@ -4,7 +4,6 @@ import type { RegisterRequestDTO } from "../dtos/RegisterRequestDTO";
 import type { UserDTO } from "../dtos/UserDTO";
 import { apiFetch, ApiError } from "./api-client";
 import { refreshAccessToken as requestNewAccessToken } from "./auth-token";
-import { getCsrfHeaders } from "./csrf-token";
 
 const AUTH_URL = "/api/v1/auth";
 const USERS_URL = "/api/v1/users";
@@ -33,11 +32,9 @@ async function authRequest(input: RequestInfo | URL, init: RequestInit & { error
 }
 
 export async function login(credentials: LoginRequestDTO): Promise<AuthResponseDTO> {
-  const headers = await getCsrfHeaders();
-  headers.set("Content-Type", "application/json");
   const response = await authRequest(`${AUTH_URL}/login`, {
     method: "POST",
-    headers,
+    headers: { "Content-Type": "application/json" },
     credentials: "include",
     body: JSON.stringify(credentials),
     errorMessage: "Could not log in",
@@ -78,7 +75,6 @@ export async function getCurrentUser(accessToken: string): Promise<UserDTO> {
 export async function logout() {
   await authRequest(`${AUTH_URL}/logout`, {
     method: "POST",
-    headers: await getCsrfHeaders(),
     credentials: "include",
     errorMessage: "Could not log out.",
   });

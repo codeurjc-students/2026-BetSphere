@@ -42,19 +42,19 @@ class AdminOperationsApiE2ETest {
     @Test
     void onlyAdministratorCanManageSportsThroughHttp() {
         var payload = Map.of("name", "REST sport QA");
-        given().port(port).auth().oauth2(tokenFor(EMAIL, PASSWORD)).contentType(ContentType.JSON)
+        withCsrf(port).auth().oauth2(tokenFor(EMAIL, PASSWORD)).contentType(ContentType.JSON)
                 .body(payload).post("/api/v1/sports/").then().statusCode(403);
 
         String token = tokenFor("admin@betsphere.com", "admin123");
-        int id = given().port(port).auth().oauth2(token).contentType(ContentType.JSON)
+        int id = withCsrf(port).auth().oauth2(token).contentType(ContentType.JSON)
                 .body(payload).post("/api/v1/sports/").then().statusCode(201)
                 .body("name", equalTo("REST sport QA")).extract().path("id");
 
-        given().port(port).auth().oauth2(token).contentType(ContentType.JSON)
+        withCsrf(port).auth().oauth2(token).contentType(ContentType.JSON)
                 .body(Map.of("name", "Updated REST sport QA"))
                 .put("/api/v1/sports/{id}", id).then().statusCode(200)
                 .body("name", equalTo("Updated REST sport QA"));
-        given().port(port).auth().oauth2(token)
+        withCsrf(port).auth().oauth2(token)
                 .delete("/api/v1/sports/{id}", id).then().statusCode(204);
         given().port(port).get("/api/v1/sports/{id}", id).then().statusCode(404);
     }
@@ -65,18 +65,18 @@ class AdminOperationsApiE2ETest {
                 .then().statusCode(200).extract().path("content.find { it.name == 'Football' }.id");
         String endpoint = "/api/v1/competitions/";
         var payload = Map.of("name", "REST League QA", "country", "Spain", "sportId", sportId);
-        given().port(port).auth().oauth2(tokenFor(EMAIL, PASSWORD)).contentType(ContentType.JSON)
+        withCsrf(port).auth().oauth2(tokenFor(EMAIL, PASSWORD)).contentType(ContentType.JSON)
                 .body(payload).post(endpoint).then().statusCode(403);
 
         String token = tokenFor("admin@betsphere.com", "admin123");
-        int id = given().port(port).auth().oauth2(token).contentType(ContentType.JSON)
+        int id = withCsrf(port).auth().oauth2(token).contentType(ContentType.JSON)
                 .body(payload).post(endpoint).then().statusCode(201)
                 .body("sport.id", equalTo(sportId)).extract().path("id");
 
-        given().port(port).auth().oauth2(token).contentType(ContentType.JSON)
+        withCsrf(port).auth().oauth2(token).contentType(ContentType.JSON)
                 .body(Map.of("name", "Updated REST League QA", "country", "France", "sportId", sportId))
                 .put(endpoint + id).then().statusCode(200).body("country", equalTo("France"));
-        given().port(port).auth().oauth2(token).delete(endpoint + id).then().statusCode(204);
+        withCsrf(port).auth().oauth2(token).delete(endpoint + id).then().statusCode(204);
         given().port(port).get(endpoint + id).then().statusCode(404);
     }
 
@@ -86,19 +86,19 @@ class AdminOperationsApiE2ETest {
                 .then().statusCode(200).extract().path("content.find { it.name == 'La Liga' }.id");
         String createEndpoint = "/api/v1/competitions/" + competitionId + "/teams";
         var payload = Map.of("name", "REST Team QA", "country", "Spain");
-        given().port(port).auth().oauth2(tokenFor(EMAIL, PASSWORD)).contentType(ContentType.JSON)
+        withCsrf(port).auth().oauth2(tokenFor(EMAIL, PASSWORD)).contentType(ContentType.JSON)
                 .body(payload).post(createEndpoint).then().statusCode(403);
 
         String token = tokenFor("admin@betsphere.com", "admin123");
-        int id = given().port(port).auth().oauth2(token).contentType(ContentType.JSON)
+        int id = withCsrf(port).auth().oauth2(token).contentType(ContentType.JSON)
                 .body(payload).post(createEndpoint).then().statusCode(201).extract().path("id");
         given().port(port).get("/api/v1/competitions/{id}", competitionId).then().statusCode(200)
                 .body("teams.id", org.hamcrest.Matchers.hasItem(id));
 
-        given().port(port).auth().oauth2(token).contentType(ContentType.JSON)
+        withCsrf(port).auth().oauth2(token).contentType(ContentType.JSON)
                 .body(Map.of("name", "Updated REST Team QA", "country", "France"))
                 .put("/api/v1/teams/{id}", id).then().statusCode(200).body("country", equalTo("France"));
-        given().port(port).auth().oauth2(token).delete("/api/v1/teams/{id}", id).then().statusCode(204);
+        withCsrf(port).auth().oauth2(token).delete("/api/v1/teams/{id}", id).then().statusCode(204);
         given().port(port).get("/api/v1/teams/{id}", id).then().statusCode(404);
     }
 
@@ -115,18 +115,18 @@ class AdminOperationsApiE2ETest {
                 "homeTeamId", homeId, "awayTeamId", awayId, "competitionId", competitionId,
                 "matchDate", "2030-06-01T18:00:00", "gameStatus", "SCHEDULED"));
 
-        given().port(port).auth().oauth2(tokenFor(EMAIL, PASSWORD)).contentType(ContentType.JSON)
+        withCsrf(port).auth().oauth2(tokenFor(EMAIL, PASSWORD)).contentType(ContentType.JSON)
                 .body(payload).post("/api/v1/matches/").then().statusCode(403);
 
         String token = tokenFor("admin@betsphere.com", "admin123");
-        int id = given().port(port).auth().oauth2(token).contentType(ContentType.JSON)
+        int id = withCsrf(port).auth().oauth2(token).contentType(ContentType.JSON)
                 .body(payload).post("/api/v1/matches/").then().statusCode(201)
                 .body("competitionId", equalTo(competitionId)).extract().path("id");
         payload.put("gameStatus", "FINISHED");
-        given().port(port).auth().oauth2(token).contentType(ContentType.JSON)
+        withCsrf(port).auth().oauth2(token).contentType(ContentType.JSON)
                 .body(payload).put("/api/v1/matches/{id}", id).then().statusCode(200)
                 .body("gameStatus", equalTo("FINISHED"));
-        given().port(port).auth().oauth2(token).delete("/api/v1/matches/{id}", id).then().statusCode(204);
+        withCsrf(port).auth().oauth2(token).delete("/api/v1/matches/{id}", id).then().statusCode(204);
         given().port(port).get("/api/v1/matches/{id}", id).then().statusCode(404);
     }
 

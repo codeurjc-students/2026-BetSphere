@@ -75,14 +75,14 @@ class AdminImageApiE2ETest {
         String user = tokenFor("user@betsphere.com", "user123");
         byte[] bytes = {1, 2, 3};
 
-        given().port(port).auth().oauth2(user).multiPart("file", "logo.png", bytes, "image/png")
+        withCsrf(port).auth().oauth2(user).multiPart("file", "logo.png", bytes, "image/png")
                 .post(upload).then().statusCode(403);
 
-        String url = given().port(port).auth().oauth2(admin).multiPart("file", "logo.png", bytes, "image/png")
+        String url = withCsrf(port).auth().oauth2(admin).multiPart("file", "logo.png", bytes, "image/png")
                 .post(upload).then().statusCode(200).extract().path("url");
         assertThat(url).startsWith("/api/v1/images/");
 
-        given().port(port).auth().oauth2(admin).multiPart("file", "logo.txt", bytes, "text/plain")
+        withCsrf(port).auth().oauth2(admin).multiPart("file", "logo.txt", bytes, "text/plain")
                 .post(upload).then().statusCode(400);
         given().port(port).get(entity).then().statusCode(200).body(imageField, equalTo(url));
         byte[] downloaded = given().port(port).get(url).then().statusCode(200)

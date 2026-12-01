@@ -15,9 +15,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
-import org.springframework.security.web.csrf.CsrfFilter;
-import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
-import org.springframework.security.web.util.matcher.AndRequestMatcher;
+import org.springframework.security.web.csrf.CsrfException;
 
 import es.codeurjc.betsphere.security.jwt.JwtRequestFilter;
 
@@ -35,12 +33,8 @@ public class SecurityConfig {
     public SecurityFilterChain apiFilterChain(HttpSecurity http) throws Exception {
         var csrfTokens = new CookieCsrfTokenRepository();
         csrfTokens.setCookieCustomizer(cookie -> cookie.sameSite("Strict"));
-        var authEndpoints = PathPatternRequestMatcher.withDefaults().matcher("/api/v1/auth/**");
         http
-            // The authentication endpoints manage the session cookie. Other API writes use Bearer tokens.
-            .csrf(csrf -> csrf
-                .requireCsrfProtectionMatcher(new AndRequestMatcher(CsrfFilter.DEFAULT_CSRF_MATCHER, authEndpoints))
-                .csrfTokenRepository(csrfTokens))
+            .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens))
 
             .formLogin(form -> form.disable())
             .httpBasic(basic -> basic.disable())
@@ -52,6 +46,9 @@ public class SecurityConfig {
                 })
                 .accessDeniedHandler((request, response, exception) -> {
                     response.setStatus(HttpStatus.FORBIDDEN.value());
+                    if (exception instanceof CsrfException) {
+                        response.setHeader("X-CSRF-Error", "invalid-token");
+                    }
                     response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                     response.getWriter().write("{\"error\":\"Access denied.\"}");
                 })
