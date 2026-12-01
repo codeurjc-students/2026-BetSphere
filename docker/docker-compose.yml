@@ -1,6 +1,6 @@
 services:
   app:
-    image: huugoocm/betsphere:0.1
+    image: huugoocm/betsphere:0.2
     restart: always
     ports:
       - "443:443"
