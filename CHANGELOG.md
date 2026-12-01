@@ -8,7 +8,9 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/
 
 ## [Unreleased]
 
-Cambios incorporados para la primera release de la aplicación (`0.1`), pendiente de publicación.
+## [0.1] - 2026-12-01
+
+Primera release funcional de BetSphere, correspondiente a la Fase 3 del TFG. [Release en GitHub](https://github.com/codeurjc-students/2026-BetSphere/releases/tag/0.1).
 
 ### Añadido
 
@@ -25,7 +27,7 @@ Cambios incorporados para la primera release de la aplicación (`0.1`), pendient
 
 * **Interfaz:** rediseño de las pantallas del MVP, navegación adaptada a distintos anchos y páginas de error. El calendario de competición muestra sus partidos de diez en diez y la portada y los formularios de cuenta usan un fondo de estadio creado para BetSphere.
 * **API y seguridad:** ampliación de la API REST del catálogo y las cuentas, normalización de respuestas, HTTPS y autorización de operaciones por rol. El listado general de partidos busca por equipo y filtra por estado antes de paginar.
-* **Calidad:** ampliación y reorganización de las pruebas unitarias, de integración y E2E para catálogo, autenticación, perfil, administración e imágenes. Se incorporó ESLint, se fijó un umbral del 70 % de cobertura de líneas en el cliente y se configuró SonarQube Cloud en GitHub Actions. Su primer análisis queda pendiente de activar la integración.
+* **Calidad:** ampliación y reorganización de las pruebas unitarias, de integración y E2E para catálogo, autenticación, perfil, administración e imágenes. Se incorporó ESLint, se fijó un umbral del 70 % de cobertura de líneas en el cliente y se ejecutó el análisis de SonarQube Cloud en GitHub Actions.
 * **README y trazabilidad de IA:** portada actualizada con capturas de la 0.1, índice de documentación, resumen de las funciones previstas y registro de asistencia durante la fase.
 
 ---
