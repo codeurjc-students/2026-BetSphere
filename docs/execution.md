@@ -58,7 +58,7 @@ El `.env` con valores propios debe permanecer fuera de Git. Los valores público
 
 ## Última build de desarrollo
 
-Mientras la release `0.1` está pendiente de publicación, puedes usar la build de desarrollo generada desde `main`. Desde la carpeta del `.env`, ejecuta:
+Para probar la build de desarrollo generada desde `main`, usa el tag `dev`. Desde la carpeta del `.env`, ejecuta:
 
 ```sh
 docker compose -p betsphere --env-file .env -f oci://docker.io/huugoocm/betsphere-compose:dev up -d
@@ -68,7 +68,7 @@ Para consultar el estado, los logs o detener esta instalación, utiliza `dev` co
 
 ## Última release publicada
 
-Cuando haya una release publicada, utiliza `latest` para arrancar la más reciente:
+Usa `latest` para arrancar la release más reciente:
 
 ```sh
 docker compose -p betsphere --env-file .env -f oci://docker.io/huugoocm/betsphere-compose:latest up -d
@@ -87,7 +87,7 @@ MySQL y MinIO deben estar saludables y `minio-init` debe finalizar con código `
 
 ## Versión específica
 
-Sustituye `latest` por el tag publicado elegido en todos los comandos. Para la entrega 0.1, una vez publicada:
+Sustituye `latest` por el tag publicado elegido en todos los comandos. Para arrancar la [release `0.1`](https://github.com/codeurjc-students/2026-BetSphere/releases/tag/0.1):
 
 ```sh
 docker compose -p betsphere --env-file .env -f oci://docker.io/huugoocm/betsphere-compose:0.1 up -d
