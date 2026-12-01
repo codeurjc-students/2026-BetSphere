@@ -1,5 +1,5 @@
 import type { AuthResponseDTO } from "../dtos/AuthResponseDTO";
-import { getCsrfHeaders } from "./csrf-token";
+import { fetchWithCsrf } from "./csrf-request";
 
 const REFRESH_URL = "/api/v1/auth/refresh";
 const REFRESH_TIMEOUT_MS = 8_000;
@@ -20,9 +20,8 @@ async function requestNewAccessToken(): Promise<string> {
   let response: Response;
   try {
     // Bypass apiFetch here: a failed refresh must not recursively trigger another refresh.
-    response = await fetch(REFRESH_URL, {
+    response = await fetchWithCsrf(REFRESH_URL, {
       method: "POST",
-      headers: await getCsrfHeaders(),
       credentials: "include",
       signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
     });

@@ -1,4 +1,5 @@
 let tokenRequest: Promise<{ headerName: string; token: string }> | undefined;
+const requestedTokens = new WeakMap<Headers, NonNullable<typeof tokenRequest>>();
 
 async function requestCsrfToken(): Promise<{ headerName: string; token: string }> {
   const response = await fetch("/api/v1/auth/csrf", {
@@ -10,7 +11,18 @@ async function requestCsrfToken(): Promise<{ headerName: string; token: string }
 }
 
 export async function getCsrfHeaders(): Promise<Headers> {
-  tokenRequest ??= requestCsrfToken().finally(() => { tokenRequest = undefined; });
-  const { headerName, token } = await tokenRequest;
-  return new Headers({ [headerName]: token });
+  const request = tokenRequest ??= requestCsrfToken();
+  try {
+    const { headerName, token } = await request;
+    const headers = new Headers({ [headerName]: token });
+    requestedTokens.set(headers, request);
+    return headers;
+  } catch (error) {
+    if (tokenRequest === request) tokenRequest = undefined;
+    throw error;
+  }
+}
+
+export function invalidateCsrfToken(headers: Headers): void {
+  if (requestedTokens.get(headers) === tokenRequest) tokenRequest = undefined;
 }

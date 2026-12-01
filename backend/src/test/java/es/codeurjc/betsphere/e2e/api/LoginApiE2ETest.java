@@ -32,7 +32,8 @@ class LoginApiE2ETest {
     void cookieSessionEndpointsRejectRequestsWithoutCsrfToken() {
         given().port(port).contentType(ContentType.JSON)
                 .body(new LoginRequest(EMAIL, PASSWORD))
-                .post("/api/v1/auth/login").then().statusCode(403);
+                .post("/api/v1/auth/login").then().statusCode(403)
+                .header("X-CSRF-Error", equalTo("invalid-token"));
         given().port(port).post("/api/v1/auth/refresh").then().statusCode(403);
         given().port(port).post("/api/v1/auth/logout").then().statusCode(403);
     }

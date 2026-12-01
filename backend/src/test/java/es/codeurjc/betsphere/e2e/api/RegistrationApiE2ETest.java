@@ -1,5 +1,6 @@
 package es.codeurjc.betsphere.e2e.api;
 
+import static es.codeurjc.betsphere.support.AuthApiTestSupport.withCsrf;
 import static io.restassured.RestAssured.given;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -27,10 +28,13 @@ class RegistrationApiE2ETest {
         var minor = registration(17);
 
         given().port(port).contentType(ContentType.JSON).body(adult)
+                .post("/api/v1/users/").then().statusCode(403);
+
+        withCsrf(port).contentType(ContentType.JSON).body(adult)
                 .post("/api/v1/users/")
                 .then().statusCode(201).body("email", equalTo(adult.email()));
 
-        given().port(port).contentType(ContentType.JSON).body(minor)
+        withCsrf(port).contentType(ContentType.JSON).body(minor)
                 .post("/api/v1/users/")
                 .then().statusCode(422).body("error", equalTo("User must be 18 or older."));
     }

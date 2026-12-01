@@ -3200,8 +3200,8 @@
         "type": "text/javascript",
         "exec": [
           "const url = pm.variables.replaceIn(pm.request.url.toString());",
-          "if (pm.request.method === \"POST\" && /\\/auth\\/(?:login|refresh|logout)$/.test(url)) {",
-          "  const api = pm.variables.replaceIn(\"{{base_url}}\");",
+          "const api = pm.variables.replaceIn(\"{{base_url}}\");",
+          "if (url.startsWith(api + \"/\") && ![\"GET\", \"HEAD\", \"OPTIONS\", \"TRACE\"].includes(pm.request.method)) {",
           "  const response = await pm.sendRequest(api + \"/auth/csrf\");",
           "  if (response.code !== 200) throw new Error(\"Could not retrieve the CSRF token.\");",
           "  const { headerName, token } = response.json();",

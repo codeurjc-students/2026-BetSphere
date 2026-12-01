@@ -1,5 +1,6 @@
 import { useAuthStore } from "../stores/auth-store";
 import { AuthTokenError, refreshAccessToken } from "./auth-token";
+import { fetchWithCsrf } from "./csrf-request";
 
 export type ApiErrorBody = {
   detail?: string;
@@ -37,6 +38,15 @@ function messageFromBody(body: unknown, fallback: string) {
 
 async function send(input: RequestInfo | URL, init: RequestInit, headers: Headers) {
   try {
+    const request = input instanceof Request ? input : undefined;
+    const method = (init.method ?? request?.method ?? "GET").toUpperCase();
+    const origin = globalThis.location?.origin;
+    if (origin && !["GET", "HEAD", "OPTIONS", "TRACE"].includes(method)) {
+      const url = new URL(request ? request.url : String(input), origin);
+      if (url.origin === origin && url.pathname.startsWith("/api/")) {
+        return await fetchWithCsrf(input, { ...init, headers });
+      }
+    }
     return await fetch(input, { ...init, headers });
   } catch (cause) {
     if (cause instanceof Error && cause.name === "AbortError") throw cause;
@@ -60,7 +70,7 @@ async function throwForResponse(response: Response, fallback: string): Promise<n
  */
 export async function apiFetch(input: RequestInfo | URL, init: ApiRequestInit = {}): Promise<Response> {
   const { token, unauthenticated = false, errorMessage = "The API request failed.", ...requestInit } = init;
-  const headers = new Headers(requestInit.headers);
+  const headers = new Headers(requestInit.headers ?? (input instanceof Request ? input.headers : undefined));
   const accessToken = token === undefined ? useAuthStore.getState().accessToken : token;
   if (!unauthenticated && accessToken && !headers.has("Authorization")) {
     headers.set("Authorization", `Bearer ${accessToken}`);

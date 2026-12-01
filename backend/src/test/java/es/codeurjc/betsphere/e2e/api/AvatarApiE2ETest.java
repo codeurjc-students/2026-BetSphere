@@ -55,11 +55,11 @@ class AvatarApiE2ETest {
         byte[] bytes = {1, 2, 3};
         String token = tokenFor(EMAIL, PASSWORD);
 
-        given().port(port).multiPart("file", "avatar.png", bytes, "image/png")
+        withCsrf(port).multiPart("file", "avatar.png", bytes, "image/png")
                 .post("/api/v1/images").then().statusCode(org.hamcrest.Matchers.isOneOf(401, 403));
         assertThat(userRepository.findByEmail(EMAIL).orElseThrow().getAvatarUrl()).isNull();
 
-        String url = given().port(port).auth().oauth2(token).multiPart("file", "avatar.png", bytes, "image/png")
+        String url = withCsrf(port).auth().oauth2(token).multiPart("file", "avatar.png", bytes, "image/png")
                 .post("/api/v1/images").then().statusCode(201).extract().path("url");
 
         try {
@@ -70,7 +70,7 @@ class AvatarApiE2ETest {
             given().port(port).auth().oauth2(token).get("/api/v1/users/me")
                     .then().statusCode(200).body("avatarUrl", equalTo(url));
 
-            given().port(port).auth().oauth2(token).multiPart("file", "avatar.txt", bytes, "text/plain")
+            withCsrf(port).auth().oauth2(token).multiPart("file", "avatar.txt", bytes, "text/plain")
                     .post("/api/v1/images").then().statusCode(400);
             assertThat(userRepository.findByEmail(EMAIL).orElseThrow().getAvatarUrl()).isEqualTo(url);
         } finally {

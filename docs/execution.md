@@ -114,7 +114,7 @@ Incluye encuentros como Manchester City-Arsenal, Real Madrid-Barcelona, ALBA Ber
 
 Si una variable queda vacía, se carga el catálogo sin crear las cuentas de ejemplo. Si la tabla ya contiene cualquier usuario, el inicializador omite la creación de ambas cuentas. Las cuentas existentes conservan sus contraseñas al cambiar el `.env`. Para cambiarlas, actualiza esas cuentas en la instalación existente.
 
-Los clientes que llamen por HTTP a `POST /api/v1/auth/login`, `/refresh` o `/logout` deben solicitar antes `GET /api/v1/auth/csrf`, conservar la cookie y enviar el valor `token` en la cabecera que indica `headerName`. La interfaz de BetSphere y la colección Postman realizan este paso.
+Para las peticiones `POST`, `PUT`, `PATCH` y `DELETE` a la API, obtén un token con `GET /api/v1/auth/csrf`, conserva la cookie y envía el valor `token` en la cabecera que indica `headerName`. La interfaz web reutiliza el token en memoria y lo renueva si Spring lo rechaza. La colección Postman también prepara la cabecera automáticamente. Las rutas privadas requieren además el JWT de acceso.
 
 El catálogo incluye 20 imágenes de demostración creadas para BetSphere. Hay tres iconos de deportes, cinco distintivos de competiciones y doce de equipos o participantes. El inicializador guarda los PNG en MinIO y sus URLs en MySQL. Si se reinicia la aplicación, vuelve a usar los mismos identificadores y conserva las imágenes personalizadas. Consulta los [créditos de las imágenes](../backend/src/main/resources/demo-images/CREDITS.md).
 
