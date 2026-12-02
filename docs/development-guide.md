@@ -624,6 +624,21 @@ El desarrollo es iterativo e incremental. GitHub Issues recoge las tareas de cad
 
 El trabajo se realiza en ramas cortas asociadas a un issue, como `docs/p3-44-development-guide`. Cada rama propone su integración en `main` mediante una pull request. La revisión de la PR y el resultado de Full CI sirven para decidir la integración.
 
+Para las ramas nuevas, usa `feat/` para funcionalidades, `fix/` para correcciones, `docs/` para documentación, `test/` para cambios de pruebas y `chore/` para mantenimiento. Incluye el identificador de fase si ya está asignado. Si falta, usa el número del issue en GitHub.
+
+### Flujo con Codex
+
+El archivo [AGENTS.md](../AGENTS.md) reúne las convenciones del repositorio. Las skills se guardan en `.agents/skills/` y los perfiles de revisión se guardan en `.codex/agents/`.
+
+| Acción | Ejemplo de petición |
+| --- | --- |
+| Preparar o iniciar un issue | `$betsphere-issue prepara un issue en inglés a partir de estos criterios`. Si ya existe un issue y quieres empezar a trabajar, pide `$betsphere-issue inicia el #123 y crea su rama vinculada`. |
+| Preparar o publicar una PR | `$betsphere-pr prepara la PR de esta rama a partir del diff y el issue #123`. Usa `publica` cuando quieras abrirla en GitHub. |
+| Diseñar o verificar un cambio | `$betsphere-design revisa el formulario en móvil y con teclado` o `$betsphere-verification comprueba los criterios del issue`. |
+| Revisar con subagentes | `Revisa este diff con spring_architecture y security_review`. Para infraestructura o cambios visuales, usa `infrastructure_review` o `frontend_review` según corresponda. |
+
+Para publicar, usa una sesión de GitHub con acceso al repositorio. Con GitHub CLI, el comando `gh issue develop` crea la rama vinculada al issue. Las plantillas de [issue](../.github/ISSUE_TEMPLATE/task.md) y [PR](../.github/pull_request_template.md) también están disponibles para el flujo manual una vez integradas en la rama predeterminada.
+
 ### Integración y entrega continua
 
 | Workflow | Disparador | Resultado |
