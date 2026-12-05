@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import es.codeurjc.betsphere.model.Competition;
 import es.codeurjc.betsphere.model.Sport;
 import es.codeurjc.betsphere.model.Team;
+import es.codeurjc.betsphere.model.ScoreRule;
 import es.codeurjc.betsphere.repository.CompetitionRepository;
 import es.codeurjc.betsphere.repository.TeamRepository;
 import es.codeurjc.betsphere.repository.MatchRepository;
@@ -56,6 +57,7 @@ public class CompetitionService {
         
         Sport sport = sportService.findById(sportId);
         competition.setSport(sport);
+        validateFormat(competition);
         
         return competitionRepository.save(competition);
     }
@@ -72,11 +74,33 @@ public class CompetitionService {
         existing.setCountry(updatedData.getCountry());
 
         if (!existing.getSport().getId().equals(sportId)) {
+            if (!existing.getMatches().isEmpty()) {
+                throw new IllegalArgumentException("A competition with matches cannot change its sport.");
+            }
             Sport newSport = sportService.findById(sportId);
             existing.setSport(newSport);
+            existing.setDefaultBestOfSets(updatedData.getDefaultBestOfSets());
         }
+        if (updatedData.getDefaultBestOfSets() != null) {
+            if (existing.getDefaultBestOfSets() != null && !existing.getMatches().isEmpty()
+                    && !updatedData.getDefaultBestOfSets().equals(existing.getDefaultBestOfSets())) {
+                throw new IllegalArgumentException("The default format cannot change while the competition has matches.");
+            }
+            existing.setDefaultBestOfSets(updatedData.getDefaultBestOfSets());
+        }
+        validateFormat(existing);
         
         return competitionRepository.save(existing);
+    }
+
+    private void validateFormat(Competition competition) {
+        if (competition.getSport().getScoreRule() == ScoreRule.TENNIS) {
+            if (competition.getDefaultBestOfSets() == null) {
+                competition.setDefaultBestOfSets(3);
+            }
+        } else if (competition.getDefaultBestOfSets() != null) {
+            throw new IllegalArgumentException("Only a tennis competition can configure a number of sets.");
+        }
     }
 
     @Transactional

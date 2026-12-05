@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import es.codeurjc.betsphere.model.Match;
+import es.codeurjc.betsphere.model.ScoreRule;
 import es.codeurjc.betsphere.model.User;
 import es.codeurjc.betsphere.model.Team;
 import es.codeurjc.betsphere.model.Sport;
@@ -74,15 +75,19 @@ public class DatabaseInitializer implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments args) {
         // Seed sports independently so existing matches cannot prevent setup.
-        Sport football = getOrCreateSport("Football");
-        Sport basketball = getOrCreateSport("Basketball");
-        Sport tennis = getOrCreateSport("Tennis");
+        Sport football = getOrCreateSport("Football", ScoreRule.FOOTBALL);
+        Sport basketball = getOrCreateSport("Basketball", ScoreRule.BASKETBALL);
+        Sport tennis = getOrCreateSport("Tennis", ScoreRule.TENNIS);
 
         Competition premierLeague = getOrCreateCompetition("Premier League", "England", football);
         Competition laLiga = getOrCreateCompetition("La Liga", "Spain", football);
         Competition bundesliga = getOrCreateCompetition("Bundesliga", "Germany", football);
         Competition euroleague = getOrCreateCompetition("EuroLeague", "Europe", basketball);
         Competition atpTour = getOrCreateCompetition("ATP Tour", "International", tennis);
+        if (atpTour.getDefaultBestOfSets() == null) {
+            atpTour.setDefaultBestOfSets(3);
+            competitionRepository.save(atpTour);
+        }
 
         Team manCity = getOrCreateTeam("Manchester City", "England");
         Team arsenal = getOrCreateTeam("Arsenal", "England");
@@ -188,11 +193,16 @@ public class DatabaseInitializer implements ApplicationRunner {
         return UUID.nameUUIDFromBytes(path.getBytes(StandardCharsets.UTF_8)).toString();
     }
 
-    private Sport getOrCreateSport(String name) {
-        return sportRepository.findAll().stream()
-                .filter(sport -> sport.getName().equalsIgnoreCase(name))
+    private Sport getOrCreateSport(String name, ScoreRule scoreRule) {
+        Sport sport = sportRepository.findAll().stream()
+                .filter(existing -> existing.getName().equalsIgnoreCase(name))
                 .findFirst()
                 .orElseGet(() -> sportRepository.save(new Sport(name, null)));
+        if (sport.getScoreRule() == null) {
+            sport.setScoreRule(scoreRule);
+            sportRepository.save(sport);
+        }
+        return sport;
     }
 
     private Competition getOrCreateCompetition(String name, String country, Sport sport) {

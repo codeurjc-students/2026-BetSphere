@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router";
 import { expect, it } from "vitest";
 import MatchPage from "../../../app/routes/match";
 import type { TeamDTO } from "../../../app/dtos/TeamDTO";
+import { getRecentMatches } from "../../../app/services/recent-matches";
 
 it("formats available odds and shows a placeholder for missing odds", () => {
   const homeTeam: TeamDTO = {
@@ -41,4 +42,19 @@ it("formats available odds and shows a placeholder for missing odds", () => {
   expect(screen.getByText("Match chat will be available later.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Generate AI analysis" }));
   expect(screen.getByText("AI analysis will be available later.")).toBeInTheDocument();
+});
+
+it.each([false, true])("reads retained-name fixtures without linked records (signed in: %s)", (signedIn) => {
+  window.localStorage.clear();
+  const match = {
+    id: 99, homeTeam: null, awayTeam: null, homeTeamName: "Legacy Home", awayTeamName: "Legacy Away", competition: null,
+    matchDate: "2026-12-01T20:00:00Z", gameStatus: "SCHEDULED", homeOdds: 2.1, drawOdds: null, awayOdds: 3.2,
+    score: null, scoreRule: null, bestOfSets: null, finishedAt: null, lastModifiedBy: null, lastModifiedAt: null,
+  };
+  const user = signedIn ? { id: 2, username: "fan", email: "fan@example.test", roles: [], birthDate: "1992-04-02", virtualBalance: 0 } : null;
+  render(<MemoryRouter><MatchPage loaderData={{ match, user }} /></MemoryRouter>);
+  expect(screen.getByRole("heading", { name: "Legacy Home vs Legacy Away" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Versus")).toHaveTextContent("VS");
+  expect(screen.getByRole("region", { name: "Reference odds" })).toHaveTextContent("2.10");
+  if (signedIn) expect(getRecentMatches(2)[0]).toMatchObject({ name: "Legacy Home vs Legacy Away", competition: "Unassigned competition" });
 });

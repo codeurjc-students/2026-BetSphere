@@ -8,6 +8,7 @@ import { optionalUser } from "../services/auth-guards";
 import { formatDateTime } from "../services/format-date";
 import { formatOdds } from "../services/format-odds";
 import { rememberMatch } from "../services/recent-matches";
+import MatchScore from "../components/MatchScore";
 
 const matchTools = {
   chat: { label: "Match chat", feature: "Match chat", symbol: "◌" },
@@ -56,6 +57,7 @@ const seasonMetrics = [
 ] as const;
 
 function SeasonStats({ homeTeam, awayTeam }: Pick<MatchViewDTO, "homeTeam" | "awayTeam">) {
+  if (!homeTeam || !awayTeam) return null;
   return (
     <table className="table season-table">
       <thead><tr><th scope="col">Metric</th><th scope="col">{homeTeam.name}</th><th scope="col">{awayTeam.name}</th></tr></thead>
@@ -75,6 +77,25 @@ export default function MatchPage({ loaderData }: Route.ComponentProps) {
     if (userId !== undefined) rememberMatch(userId, match);
   }, [userId, match]);
   const [metric, setMetric] = useState<"wins" | "goalsFor" | "goalsAgainst">("wins");
+  if (!match.homeTeam || !match.awayTeam || !match.competition) {
+    const home = match.homeTeam?.name ?? match.homeTeamName ?? "Home participant";
+    const away = match.awayTeam?.name ?? match.awayTeamName ?? "Away participant";
+    return <Container as="main" className="arena-page match-centre">
+      <Link className="back-link" to="/matches">Matches</Link>
+      <section className="arena-hero match-hero my-3">
+        <div className="eyebrow">{match.competition?.name ?? "Match"}</div>
+        <h1 className="page-title mt-3">{home} vs {away}</h1>
+        <p className="muted"><time dateTime={match.matchDate}>{formatDateTime(match.matchDate)}</time> · {match.gameStatus}</p>
+        <MatchScore score={match.score} />
+      </section>
+      <section className="surface-card" aria-label="Reference odds">
+        <h2 className="section-title">Reference odds</h2>
+        <p className="mb-0">{home}: {formatOdds(match.homeOdds)} · Draw: {formatOdds(match.drawOdds)} · {away}: {formatOdds(match.awayOdds)}</p>
+      </section>
+      <p className="muted mt-3">Additional match details are unavailable.</p>
+      {user?.roles.includes("ROLE_ADMIN") && <Link className="btn btn-outline-light" to={`/admin/matches/${match.id}`}>Manage match</Link>}
+    </Container>;
+  }
   const maximum = Math.max(match.homeTeam[metric], match.awayTeam[metric], 1);
   const loginHref = `/login?returnTo=${encodeURIComponent(`/match/${match.id}`)}`;
   const odds = [
@@ -109,12 +130,7 @@ export default function MatchPage({ loaderData }: Route.ComponentProps) {
             </Link>
           </Col>
           <Col xs={2}>
-            <strong
-              className="match-score-display"
-              aria-label="Versus"
-            >
-              VS
-            </strong>
+            <MatchScore score={match.score} />
           </Col>
           <Col xs={5}>
             <Link className="match-team-link" to={`/team/${match.awayTeam.id}`}>
@@ -124,6 +140,8 @@ export default function MatchPage({ loaderData }: Route.ComponentProps) {
           </Col>
         </Row>
       </section>
+
+      {user?.roles.includes("ROLE_ADMIN") && <Link className="btn btn-outline-light mb-4" to={`/admin/matches/${match.id}`}>Manage match</Link>}
 
       <Row className="g-4 match-dashboard">
         <Col lg={8}>

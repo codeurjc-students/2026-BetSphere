@@ -644,6 +644,29 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--green); outline
 .password-rules li { display: flex; gap: .35rem; align-items: baseline; }
 .password-rules li[data-met="true"] { color: var(--green); }
 
+.operations-list { display: grid; gap: .75rem; }
+.operations-event { display: flex; justify-content: space-between; align-items: center; gap: 1rem; text-decoration: none; color: var(--ink); }
+.operations-event:hover { border-color: var(--green); color: var(--ink); }
+.operations-event h3 { overflow-wrap: anywhere; }
+.operations-event-result { display: grid; gap: .4rem; text-align: right; flex-shrink: 0; color: var(--green); }
+.operations-event-result strong, .operations-saved-score strong { font-family: var(--display); font-size: 2rem; }
+.operations-saved-score { display: flex; align-items: center; gap: 1rem; }
+.operations-current-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.operations-status-badge { border: 1px solid var(--subtle-border); padding: .35rem .7rem; color: var(--ink); }
+.operations-status-badge[data-status="PLAYING"], .operations-status-badge[data-status="LIVE"] { border-color: var(--green); color: var(--green); }
+.operations-total { font-size: 2rem; font-weight: 700; }
+.operations-set { border: 1px solid var(--line); padding: 1rem; margin-bottom: 1rem; min-width: 0; }
+.operations-set legend { float: none; width: auto; padding: 0 .4rem; }
+.match-set-results { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem; padding: 0; list-style: none; color: var(--muted); font-size: .8rem; }
+.match-score-block .match-score-display { font-size: clamp(1.1rem, 3.5vw, 2.5rem); white-space: nowrap; }
+.match-operations .page-title { overflow-wrap: anywhere; }
+.match-operations .btn:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+@media (max-width: 479.98px) {
+    .operations-event { align-items: flex-start; }
+    .operations-event-result span { font-size: .75rem; }
+    .operations-event-result strong { font-size: 1.5rem; }
+}
+
 @media (max-width: 991.98px) {
     .sport-rail { grid-auto-columns: 44%; }
 }

@@ -119,9 +119,11 @@ La tabla usa rutas relativas a `/api/v1`. La autenticación devuelve un token de
 | `/users` | `POST /` registro. `GET /me` sesión actual. `GET /` listado. `GET`, `PUT` y `DELETE` en `/{id}`. | Registro público. Listado de administrador. Consulta, edición y eliminación de una cuenta sujetas a los permisos del titular o administrador. |
 | `/images` | `GET /{key}` consulta, `POST` carga de avatar y `DELETE /{key}` retirada del avatar propio. | Lectura pública. Escritura autenticada. |
 
-`GET /api/v1/matches` acepta los parámetros opcionales `q` y `status`. `q` busca texto en los nombres de los equipos local y visitante sin distinguir mayúsculas. `status=FINISHED` selecciona los finalizados y `status=SCHEDULED` selecciona los programados cuya fecha aún no ha pasado. Ambos filtros se combinan antes de aplicar `page` y `size`. La página inicial es `0` y, si se omite `sort`, se ordena por ID ascendente. Por ejemplo, `/api/v1/matches/?q=Chelsea&status=FINISHED&page=0&size=10` devuelve la primera página de hasta diez partidos finalizados que coinciden con Chelsea.
+`GET /api/v1/matches` acepta los parámetros opcionales `q` y `status`. `q` busca texto en los nombres de los equipos local y visitante sin distinguir mayúsculas. `status=FINISHED` selecciona los finalizados y `status=SCHEDULED` selecciona todos los programados, incluidos aquellos cuya fecha ya ha pasado pero que aún no han cambiado de estado. Ambos filtros se combinan antes de aplicar `page` y `size`. La página inicial es `0` y, si se omite `sort`, se ordena por ID ascendente. Por ejemplo, `/api/v1/matches/?q=Chelsea&status=FINISHED&page=0&size=10` devuelve la primera página de hasta diez partidos finalizados que coinciden con Chelsea.
 
 En la ficha de una competición, el frontend filtra el calendario que recibe y muestra diez resultados cada vez. La lista de equipos se muestra completa.
+
+Los filtros `status=PLAYING` y `status=LIVE` incluyen ambos nombres de estado en directo para mantener la compatibilidad con los registros anteriores. El detalle conserva los nombres de los participantes aunque sus referencias sean nulas; en ese caso se muestran los datos disponibles sin enlaces ni estadísticas de equipos inexistentes. Las rutas `/admin/matches` y `/admin/matches/{id}` sirven el HTML de la SPA también al abrirlas directamente; las acciones de administración y sus datos privados siguen protegidos por la API.
 
 El proyecto configura `/docs/api` para Swagger UI y `/v3/api-docs` para el JSON de OpenAPI. El POM combina Spring Boot 4.1 con Springdoc 2.5, fuera de la [matriz de compatibilidad de Springdoc](https://springdoc.org/#what-is-the-compatibility-matrix-of-springdoc-openapi-with-spring-boot). La generación dinámica de la especificación queda por verificar. El [contrato OpenAPI estático](api/api-docs.yaml) documenta las 41 operaciones REST de la 0.1, sus DTO, filtros, permisos y respuestas. El [visor HTML](api/api-docs.html) incorpora el mismo contrato y carga ReDoc desde su CDN para mostrarlo. Ambos archivos se mantienen a partir de los controladores y DTO del repositorio.
 
@@ -576,6 +578,14 @@ sports_index ..> format_date
 | Componentes | Presentan datos y controles reutilizables. `FixtureExplorer` muestra partidos, `LoadMore` activa la carga de más resultados y `PasswordField` encapsula el campo de contraseña. |
 | Servicios | Agrupan las llamadas al catálogo, cuentas y autenticación. `admin-actions.ts` coordina operaciones del catálogo. `user-service.ts` alimenta la lista de usuarios en administración. `recent-matches.ts` guarda en `localStorage` las visitas registradas desde `match.tsx`. |
 | Estado y transporte | `auth-store.ts` conserva la sesión en memoria con Zustand. `api-client.ts` realiza las peticiones HTTP y coordina la renovación con `auth-token.ts`. Los tipos de `dtos/` describen los datos intercambiados. |
+
+### Última modificación de partidos
+
+El partido guarda el ID y nombre del último administrador y la fecha UTC de su última modificación. No se conserva un historial de cambios ni existe una entidad adicional para ello. Los partidos anteriores mantienen estos valores vacíos hasta su primera modificación administrativa.
+
+El controlador identifica la cuenta a partir del Principal validado por Spring Security y obtiene el usuario mediante UserService. Las operaciones de escritura de MatchService exigen ese autor; no hay una variante que permita omitirlo. La identidad y la fecha nunca se toman del formulario. El servicio valida el cambio y actualiza los datos de última modificación en la misma transacción, usando un Clock UTC inyectado para controlar el tiempo en pruebas. Las peticiones rechazadas y las repeticiones sin cambios conservan los valores existentes.
+
+La consulta existente del detalle devuelve el nombre y la fecha únicamente a administradores; para el resto de usuarios son nulos. El ID del autor se conserva internamente y no se publica. MapStruct ignora estos campos al transformar entradas del cliente. La ficha de Match operations los muestra junto al estado actual, sin otra petición ni paginación.
 
 ## Control de calidad
 

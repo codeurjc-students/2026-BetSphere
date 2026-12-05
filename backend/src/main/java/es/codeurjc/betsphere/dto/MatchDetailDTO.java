@@ -1,6 +1,7 @@
 package es.codeurjc.betsphere.dto;
 
 import java.time.LocalDateTime;
+import es.codeurjc.betsphere.model.ScoreRule;
 
 /** Detailed read model for the match page. MatchDTO remains the write/list contract. */
 public record MatchDetailDTO(
@@ -12,5 +13,13 @@ public record MatchDetailDTO(
         Double drawOdds,
         Double awayOdds,
         String gameStatus,
-        CompetitionSummaryDTO competition
+        CompetitionSummaryDTO competition,
+        MatchScoreDTO score,
+        Integer bestOfSets,
+        LocalDateTime finishedAt,
+        ScoreRule scoreRule,
+        String lastModifiedBy,
+        LocalDateTime lastModifiedAt,
+        String homeTeamName,
+        String awayTeamName
 ) {}

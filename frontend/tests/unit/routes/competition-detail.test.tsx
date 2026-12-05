@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router";
 import { expect, it } from "vitest";
 import CompetitionPage from "../../../app/routes/competitions";
 import type { MatchDTO } from "../../../app/dtos/MatchDTO";
+import FixtureExplorer from "../../../app/components/FixtureExplorer";
 
 it("lists finished matches only in the full schedule", () => {
   const match: MatchDTO = {
@@ -26,6 +27,28 @@ it("lists finished matches only in the full schedule", () => {
   expect(screen.queryByRole("link", { name: /Valencia vs Sevilla/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
   expect(screen.getByRole("link", { name: /Valencia vs Sevilla/ })).toBeInTheDocument();
+});
+
+it("keeps overdue scheduled fixtures in Upcoming", () => {
+  render(<MemoryRouter><CompetitionPage loaderData={{
+    id: 1, name: "La Liga", country: "Spain", iconUrl: null,
+    sport: { id: 1, name: "Football", iconUrl: null, scoreRule: "FOOTBALL" },
+    defaultBestOfSets: null, teams: [], matches: [{
+      id: 99, homeTeam: "Overdue Home", awayTeam: "Overdue Away", matchDate: "2020-01-01T18:00:00",
+      homeOdds: null, awayOdds: null, drawOdds: null, gameStatus: "SCHEDULED", homeTeamId: null,
+      awayTeamId: null, competitionId: 1, score: null, scoreRule: "FOOTBALL", bestOfSets: null, finishedAt: null,
+    }],
+  }} /></MemoryRouter>);
+  expect(screen.getByRole("link", { name: "Overdue Home vs Overdue Away" })).toBeInTheDocument();
+});
+
+it("announces the status and persisted score when a fixture link receives focus", () => {
+  render(<MemoryRouter><FixtureExplorer matches={[{
+    id: 99, homeTeam: "Home", awayTeam: "Away", homeTeamId: 1, awayTeamId: 2, competitionId: 3,
+    matchDate: "2026-12-01T18:00:00", gameStatus: "PLAYING", homeOdds: null, drawOdds: null, awayOdds: null,
+    score: { homeTotal: 2, awayTotal: 1, sets: [] }, scoreRule: "FOOTBALL", bestOfSets: null, finishedAt: null,
+  }]} /></MemoryRouter>);
+  expect(screen.getByRole("link", { name: "Home vs Away" })).toHaveAccessibleDescription(/PLAYING.*Score 2 – 1/);
 });
 
 it("shows competition fixtures ten at a time and restarts pagination when filters change", () => {

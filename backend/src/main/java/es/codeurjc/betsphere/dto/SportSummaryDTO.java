@@ -1,4 +1,6 @@
 package es.codeurjc.betsphere.dto;
 
-public record SportSummaryDTO(Long id, String name, String iconUrl) {
+import es.codeurjc.betsphere.model.ScoreRule;
+
+public record SportSummaryDTO(Long id, String name, String iconUrl, ScoreRule scoreRule) {
 }

@@ -2,6 +2,10 @@ package es.codeurjc.betsphere.model;
 
 import java.time.LocalDateTime;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -41,6 +45,18 @@ public class Match {
     private Double awayOdds;
     
     private String gameStatus; // SCHEDULED, PLAYING, FINISHED
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "match_score")
+    private MatchScore score;
+
+    private Integer bestOfSets;
+
+    private LocalDateTime finishedAt;
+
+    private Long lastModifiedById;
+    private String lastModifiedBy;
+    private LocalDateTime lastModifiedAt;
 
     public Match(){
     }
@@ -92,5 +108,40 @@ public class Match {
     public String getGameStatus() { return gameStatus; }
     public void setGameStatus(String gameStatus) { this.gameStatus = gameStatus; }
 
+    public MatchScore getScore() { return score; }
+    public void setScore(MatchScore score) { this.score = score; }
+
+    public Integer getBestOfSets() { return bestOfSets; }
+    public LocalDateTime getFinishedAt() { return finishedAt; }
+    public void setFinishedAt(LocalDateTime finishedAt) { this.finishedAt = finishedAt; }
+    public Long getLastModifiedById() { return lastModifiedById; }
+    public void setLastModifiedById(Long lastModifiedById) { this.lastModifiedById = lastModifiedById; }
+    public String getLastModifiedBy() { return lastModifiedBy; }
+    public void setLastModifiedBy(String lastModifiedBy) { this.lastModifiedBy = lastModifiedBy; }
+    public LocalDateTime getLastModifiedAt() { return lastModifiedAt; }
+    public void setLastModifiedAt(LocalDateTime lastModifiedAt) { this.lastModifiedAt = lastModifiedAt; }
+
+    public void setBestOfSets(Integer bestOfSets) {
+        ScoreRule.validateBestOfSets(bestOfSets);
+        this.bestOfSets = bestOfSets;
+    }
+
+    public Integer getEffectiveBestOfSets() {
+        if (bestOfSets != null) {
+            return bestOfSets;
+        }
+        return competition == null ? null : competition.getDefaultBestOfSets();
+    }
+
+    public void validateScore() {
+        if (score == null) {
+            return;
+        }
+        if (competition == null || competition.getSport() == null
+                || competition.getSport().getScoreRule() == null) {
+            throw new IllegalArgumentException("The sport must have a configured score rule.");
+        }
+        competition.getSport().getScoreRule().validate(score, "FINISHED".equals(gameStatus), getEffectiveBestOfSets());
+    }
 
 }

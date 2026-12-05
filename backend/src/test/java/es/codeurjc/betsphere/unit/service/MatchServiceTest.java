@@ -4,6 +4,7 @@ import es.codeurjc.betsphere.service.MatchService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -25,6 +26,15 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 
 import es.codeurjc.betsphere.model.Match;
+import es.codeurjc.betsphere.model.User;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import org.mockito.Spy;
+import es.codeurjc.betsphere.model.MatchScore;
+import es.codeurjc.betsphere.model.Competition;
+import es.codeurjc.betsphere.model.ScoreRule;
+import es.codeurjc.betsphere.model.Sport;
 import es.codeurjc.betsphere.repository.MatchRepository;
 
 // Say to JUnit that we are going to isolate this with Mockito, without Spring
@@ -33,6 +43,16 @@ public class MatchServiceTest {
     
     @Mock //we create a fake repository with Mock
     private MatchRepository matchRepository;
+
+    @Spy
+    private Clock clock = Clock.fixed(Instant.parse("2026-12-05T12:00:00Z"), ZoneOffset.UTC);
+
+    private User administrator() {
+        var author = new User();
+        author.setId(1L);
+        author.setUsername("admin");
+        return author;
+    }
 
     @InjectMocks
     private MatchService matchService;
@@ -110,27 +130,84 @@ public class MatchServiceTest {
     }
 
     @Test
-    void upcomingSearchUsesTheCurrentTimeAsItsLowerBound() {
+    void scheduledSearchDoesNotHideOverdueMatches() {
         var request = PageRequest.of(0, 10);
-        var before = LocalDateTime.now();
-        when(matchRepository.search(Mockito.isNull(), Mockito.eq("SCHEDULED"),
-                Mockito.any(LocalDateTime.class), Mockito.eq(request)))
-                .thenReturn(new PageImpl<>(List.of()));
-
+        when(matchRepository.search(null, "SCHEDULED", null, request)).thenReturn(new PageImpl<>(List.of()));
         matchService.searchMatches(null, "SCHEDULED", request);
+        verify(matchRepository).search(null, "SCHEDULED", null, request);
+    }
 
-        var date = org.mockito.ArgumentCaptor.forClass(LocalDateTime.class);
-        verify(matchRepository).search(Mockito.isNull(), Mockito.eq("SCHEDULED"), date.capture(), Mockito.eq(request));
-        Assertions.assertThat(date.getValue()).isBetween(before, LocalDateTime.now());
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"SCHEDULED", "POSTPONED", "CANCELLED"})
+    void rejectsScoreEditsOutsideLiveOrFinished(String status) {
+        var match = new Match("Home", "Away", LocalDateTime.now(), 2.0, null, 2.0, status);
+        when(matchRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(match));
+        Assertions.assertThatThrownBy(() -> matchService.updateScore(1L, MatchScore.totals(1, 0), null, administrator()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("live or finished");
+        assertNull(match.getScore());
+        verify(matchRepository, Mockito.never()).save(match);
     }
 
     @Test
     void rejectsMatchWithMissingRelationshipIds() {
         var match = new Match("Real Madrid", "Barcelona", LocalDateTime.now(), 2.0, 3.0, 4.0, "SCHEDULED");
 
-        Assertions.assertThatThrownBy(() -> matchService.create(match))
+        Assertions.assertThatThrownBy(() -> matchService.create(match, administrator()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Home team, away team and competition IDs are required.");
         verify(matchRepository, Mockito.never()).save(match);
     }
+
+    @Test
+    void rejectedFinishDoesNotMutateTheLoadedMatch() {
+        var sport = new Sport("Basketball", null);
+        sport.setScoreRule(ScoreRule.BASKETBALL);
+        var competition = new Competition("League", "Spain", sport, null);
+        var match = new Match("Home", "Away", LocalDateTime.now(), 2.0, null, 2.0, "PLAYING");
+        match.setCompetition(competition);
+        match.setScore(MatchScore.totals(82, 82));
+        when(matchRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(match));
+
+        Assertions.assertThatThrownBy(() -> matchService.updateStatus(1L, "FINISHED", administrator()))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertEquals("PLAYING", match.getGameStatus());
+        assertNull(match.getFinishedAt());
+        assertNull(match.getLastModifiedAt());
+        verify(matchRepository, Mockito.never()).save(match);
+    }
+
+    @Test
+    void matchKeepsItsTennisFormatWhenTheCompetitionDefaultChanges() {
+        var sport = new Sport("Tennis", null);
+        sport.setScoreRule(ScoreRule.TENNIS);
+        var competition = new Competition("Tournament", "Spain", sport, null);
+        competition.setDefaultBestOfSets(5);
+        var match = new Match("Home", "Away", LocalDateTime.now(), 2.0, null, 2.0, "SCHEDULED");
+        match.setCompetition(competition);
+        when(matchRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(match));
+        when(matchRepository.save(match)).thenReturn(match);
+
+        matchService.updateStatus(1L, "PLAYING", administrator());
+        competition.setDefaultBestOfSets(3);
+
+        assertEquals("admin", match.getLastModifiedBy());
+        assertEquals(1L, match.getLastModifiedById());
+        assertEquals(LocalDateTime.of(2026, 12, 5, 12, 0), match.getLastModifiedAt());
+        assertEquals(5, match.getBestOfSets());
+        assertEquals(5, match.getEffectiveBestOfSets());
+    }
+    @Test
+    void rejectsMutationWithoutAnIdentifiedAuthor() {
+        Assertions.assertThatThrownBy(() -> matchService.updateStatus(1L, "PLAYING", null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("administrator");
+        Assertions.assertThatThrownBy(() -> matchService.updateScore(1L, MatchScore.totals(1, 0), null, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        Assertions.assertThatThrownBy(() -> matchService.create(new Match(), null))
+                .isInstanceOf(IllegalArgumentException.class);
+        Assertions.assertThatThrownBy(() -> matchService.update(1L, new Match(), null))
+                .isInstanceOf(IllegalArgumentException.class);
+        Mockito.verifyNoInteractions(matchRepository);
+    }
+
 }

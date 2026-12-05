@@ -1,5 +1,6 @@
 package es.codeurjc.betsphere.dto;
 import java.time.LocalDateTime;
+import es.codeurjc.betsphere.model.ScoreRule;
 
 public record MatchDTO(
         Long id,
@@ -14,6 +15,10 @@ public record MatchDTO(
         Long awayTeamId,
         Long competitionId,
         String homeTeamLogoUrl,
-        String awayTeamLogoUrl
+        String awayTeamLogoUrl,
+        MatchScoreDTO score,
+        Integer bestOfSets,
+        LocalDateTime finishedAt,
+        ScoreRule scoreRule
 ) {
 }
