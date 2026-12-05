@@ -32,6 +32,8 @@ public class Competition {
 
     private String iconUrl;
 
+    private Integer defaultBestOfSets;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "sport_id", nullable = false)
     private Sport sport;
@@ -70,6 +72,11 @@ public class Competition {
     public void setSport(Sport sport) { this.sport = sport; }
     public String getIconUrl() { return iconUrl; }
     public void setIconUrl(String iconUrl) { this.iconUrl = iconUrl; }
+    public Integer getDefaultBestOfSets() { return defaultBestOfSets; }
+    public void setDefaultBestOfSets(Integer defaultBestOfSets) {
+        ScoreRule.validateBestOfSets(defaultBestOfSets);
+        this.defaultBestOfSets = defaultBestOfSets;
+    }
     public List<Team> getTeams() { return teams; }
     public void setTeams(List<Team> teams) { this.teams = teams; }
     public List<Match> getMatches() { return matches; }

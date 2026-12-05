@@ -5,6 +5,8 @@ import java.util.List;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -27,6 +29,9 @@ public class Sport {
 
     private String iconUrl;
 
+    @Enumerated(EnumType.STRING)
+    private ScoreRule scoreRule;
+
     public Sport() {}
 
     public Sport(String name, String iconUrl) {
@@ -41,6 +46,8 @@ public class Sport {
     public void setName(String name) { this.name = name; }
     public String getIconUrl() { return iconUrl; }
     public void setIconUrl(String iconUrl) { this.iconUrl = iconUrl; }
+    public ScoreRule getScoreRule() { return scoreRule; }
+    public void setScoreRule(ScoreRule scoreRule) { this.scoreRule = scoreRule; }
     public List<Competition> getCompetitions() { return competitions; }
     public void setCompetitions(List<Competition> competitions) { this.competitions = competitions; }
     

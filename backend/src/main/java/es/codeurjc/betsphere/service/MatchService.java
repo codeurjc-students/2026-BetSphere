@@ -103,6 +103,7 @@ public class MatchService {
         if (match.getMatchDate() == null) {
             throw new IllegalArgumentException("Match date is required.");
         }
+        match.validateScore();
     }
 
     private void assignRelationships(Match match) {

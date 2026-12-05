@@ -16,10 +16,14 @@ import org.springframework.data.domain.Sort;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.springframework.transaction.annotation.Transactional;
+import jakarta.persistence.EntityManager;
 
 import es.codeurjc.betsphere.model.Match;
 import es.codeurjc.betsphere.model.MatchScore;
 import es.codeurjc.betsphere.model.MatchScore.SetScore;
+import es.codeurjc.betsphere.model.ScoreRule;
+import es.codeurjc.betsphere.repository.CompetitionRepository;
 import es.codeurjc.betsphere.repository.MatchRepository;
 import es.codeurjc.betsphere.service.MatchService;
 
@@ -39,6 +43,12 @@ class MatchIntegrationTest {
 
     @Autowired
     private MatchService matchService;
+
+    @Autowired
+    private CompetitionRepository competitionRepository;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @Test
     void shouldSaveAndRetrieveMatchFromRealDatabase() {
@@ -72,6 +82,24 @@ class MatchIntegrationTest {
         assertEquals(basketball.getScore(), matchRepository.findById(basketball.getId()).orElseThrow().getScore());
         assertEquals(tennis.getScore(), matchRepository.findById(tennis.getId()).orElseThrow().getScore());
         assertNull(matchRepository.findById(scheduled.getId()).orElseThrow().getScore());
+    }
+
+    @Test
+    @Transactional
+    void persistsCompetitionFormatAndMatchOverride() {
+        var competition = competitionRepository.findAll().stream()
+                .filter(item -> item.getSport().getScoreRule() == ScoreRule.TENNIS)
+                .findFirst().orElseThrow();
+        assertEquals(3, competition.getDefaultBestOfSets());
+        var match = new Match("Player one", "Player two", LocalDateTime.now(), 2.0, null, 4.0, "SCHEDULED");
+        match.setCompetition(competition);
+        match.setBestOfSets(5);
+        matchRepository.saveAndFlush(match);
+        entityManager.clear();
+
+        var reloaded = matchRepository.findById(match.getId()).orElseThrow();
+        assertEquals(5, reloaded.getBestOfSets());
+        assertEquals(5, reloaded.getEffectiveBestOfSets());
     }
 
     @Test

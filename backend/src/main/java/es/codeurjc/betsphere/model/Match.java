@@ -50,6 +50,8 @@ public class Match {
     @Column(name = "match_score")
     private MatchScore score;
 
+    private Integer bestOfSets;
+
     public Match(){
     }
 
@@ -102,5 +104,29 @@ public class Match {
 
     public MatchScore getScore() { return score; }
     public void setScore(MatchScore score) { this.score = score; }
+
+    public Integer getBestOfSets() { return bestOfSets; }
+    public void setBestOfSets(Integer bestOfSets) {
+        ScoreRule.validateBestOfSets(bestOfSets);
+        this.bestOfSets = bestOfSets;
+    }
+
+    public Integer getEffectiveBestOfSets() {
+        if (bestOfSets != null) {
+            return bestOfSets;
+        }
+        return competition == null ? null : competition.getDefaultBestOfSets();
+    }
+
+    public void validateScore() {
+        if (score == null) {
+            return;
+        }
+        if (competition == null || competition.getSport() == null
+                || competition.getSport().getScoreRule() == null) {
+            throw new IllegalArgumentException("The sport must have a configured score rule.");
+        }
+        competition.getSport().getScoreRule().validate(score, "FINISHED".equals(gameStatus), getEffectiveBestOfSets());
+    }
 
 }
