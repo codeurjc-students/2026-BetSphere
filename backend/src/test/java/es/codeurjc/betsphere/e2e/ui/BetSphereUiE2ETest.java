@@ -130,8 +130,7 @@ class BetSphereUiE2ETest extends BrowserTestSupport {
     void reloadRestoresSessionAndInvalidCookieRedirectsToLogin(ChromeDriver driver) {
         signInThroughForm(driver);
         var wait = new WebDriverWait(driver, Duration.ofSeconds(30));
-        wait.until(ExpectedConditions.elementToBeClickable(
-                By.cssSelector("a[aria-label='View profile of user@betsphere.com']"))).click();
+        activateWithKeyboard(driver, wait, By.cssSelector("a[aria-label='View profile of user@betsphere.com']"));
         wait.until(ExpectedConditions.urlContains("/profile"));
         wait.until(ExpectedConditions.textToBePresentInElementLocated(By.tagName("h1"), "My Profile"));
         driver.navigate().refresh();
@@ -151,7 +150,7 @@ class BetSphereUiE2ETest extends BrowserTestSupport {
 
         var wait = new WebDriverWait(driver, Duration.ofSeconds(30));
         By logoutButton = By.cssSelector("button.header-logout");
-        wait.until(ExpectedConditions.elementToBeClickable(logoutButton)).click();
+        activateWithKeyboard(driver, wait, logoutButton);
         wait.until(ExpectedConditions.numberOfElementsToBe(logoutButton, 0));
         wait.until(webDriver -> webDriver.manage().getCookieNamed("RefreshToken") == null);
         driver.get("http://127.0.0.1:" + FRONTEND_PORT + "/profile");
@@ -588,7 +587,7 @@ class BetSphereUiE2ETest extends BrowserTestSupport {
         wait.until(ExpectedConditions.textToBePresentInElementLocated(By.tagName("h1"), "My Profile"));
         assertThat(driver.findElement(By.tagName("main")).getText()).contains("user@betsphere.com", "€0.00");
 
-        wait.until(ExpectedConditions.elementToBeClickable(By.linkText("View my history"))).sendKeys(Keys.ENTER);
+        activateWithKeyboard(driver, wait, By.linkText("View my history"));
         wait.until(ExpectedConditions.textToBePresentInElementLocated(By.tagName("h1"), "History"));
         assertThat(driver.findElement(By.tagName("main")).getText()).contains("€0.00", "No activity to display yet");
     }
@@ -618,6 +617,13 @@ class BetSphereUiE2ETest extends BrowserTestSupport {
             user.setAvatarUrl(null);
             accountUsers.save(user);
         }
+    }
+
+    private void activateWithKeyboard(ChromeDriver driver, WebDriverWait wait, By locator) {
+        var element = wait.until(ExpectedConditions.elementToBeClickable(locator));
+        driver.executeScript("arguments[0].scrollIntoView({block: 'center', behavior: 'instant'}); arguments[0].focus({preventScroll: true});", element);
+        wait.until(webDriver -> webDriver.switchTo().activeElement().equals(element));
+        element.sendKeys(Keys.ENTER);
     }
 
     private void setBirthDate(ChromeDriver driver, String date) {
