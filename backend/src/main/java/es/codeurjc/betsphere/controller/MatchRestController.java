@@ -6,6 +6,8 @@ import org.springframework.web.bind.annotation.RestController;
 import es.codeurjc.betsphere.dto.MatchDTO;
 import es.codeurjc.betsphere.dto.MatchDetailDTO;
 import es.codeurjc.betsphere.dto.MatchMapper;
+import es.codeurjc.betsphere.dto.MatchScoreUpdateDTO;
+import es.codeurjc.betsphere.dto.MatchStatusDTO;
 import es.codeurjc.betsphere.model.Match;
 import es.codeurjc.betsphere.service.MatchService;
 
@@ -100,6 +102,28 @@ public class MatchRestController {
         try {
             matchService.delete(id);
             return ResponseEntity.noContent().build();
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PutMapping("/{id}/score")
+    public ResponseEntity<?> updateScore(@PathVariable Long id, @RequestBody MatchScoreUpdateDTO dto) {
+        try {
+            return ResponseEntity.ok(mapper.toDTO(matchService.updateScore(id, mapper.toScore(dto.score()), dto.bestOfSets())));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(Map.of("error", e.getMessage()));
+        } catch (NoSuchElementException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PutMapping("/{id}/status")
+    public ResponseEntity<?> updateStatus(@PathVariable Long id, @RequestBody MatchStatusDTO dto) {
+        try {
+            return ResponseEntity.ok(mapper.toDTO(matchService.updateStatus(id, dto.gameStatus())));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(Map.of("error", e.getMessage()));
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         }

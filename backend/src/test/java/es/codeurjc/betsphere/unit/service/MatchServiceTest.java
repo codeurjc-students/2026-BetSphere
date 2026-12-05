@@ -4,6 +4,7 @@ import es.codeurjc.betsphere.service.MatchService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -25,6 +26,10 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 
 import es.codeurjc.betsphere.model.Match;
+import es.codeurjc.betsphere.model.MatchScore;
+import es.codeurjc.betsphere.model.Competition;
+import es.codeurjc.betsphere.model.ScoreRule;
+import es.codeurjc.betsphere.model.Sport;
 import es.codeurjc.betsphere.repository.MatchRepository;
 
 // Say to JUnit that we are going to isolate this with Mockito, without Spring
@@ -132,5 +137,41 @@ public class MatchServiceTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Home team, away team and competition IDs are required.");
         verify(matchRepository, Mockito.never()).save(match);
+    }
+
+    @Test
+    void rejectedFinishDoesNotMutateTheLoadedMatch() {
+        var sport = new Sport("Basketball", null);
+        sport.setScoreRule(ScoreRule.BASKETBALL);
+        var competition = new Competition("League", "Spain", sport, null);
+        var match = new Match("Home", "Away", LocalDateTime.now(), 2.0, null, 2.0, "PLAYING");
+        match.setCompetition(competition);
+        match.setScore(MatchScore.totals(82, 82));
+        when(matchRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(match));
+
+        Assertions.assertThatThrownBy(() -> matchService.updateStatus(1L, "FINISHED"))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertEquals("PLAYING", match.getGameStatus());
+        assertNull(match.getFinishedAt());
+        verify(matchRepository, Mockito.never()).save(match);
+    }
+
+    @Test
+    void matchKeepsItsTennisFormatWhenTheCompetitionDefaultChanges() {
+        var sport = new Sport("Tennis", null);
+        sport.setScoreRule(ScoreRule.TENNIS);
+        var competition = new Competition("Tournament", "Spain", sport, null);
+        competition.setDefaultBestOfSets(5);
+        var match = new Match("Home", "Away", LocalDateTime.now(), 2.0, null, 2.0, "SCHEDULED");
+        match.setCompetition(competition);
+        when(matchRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(match));
+        when(matchRepository.save(match)).thenReturn(match);
+
+        matchService.updateStatus(1L, "PLAYING");
+        competition.setDefaultBestOfSets(3);
+
+        assertEquals(5, match.getBestOfSets());
+        assertEquals(5, match.getEffectiveBestOfSets());
     }
 }

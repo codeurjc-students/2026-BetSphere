@@ -56,6 +56,12 @@ public class SportService {
             });
 
         existingSport.setName(updatedSport.getName());
+        if (updatedSport.getScoreRule() != null && updatedSport.getScoreRule() != existingSport.getScoreRule()) {
+            if (existingSport.getScoreRule() != null && !existingSport.getCompetitions().isEmpty()) {
+                throw new IllegalArgumentException("The score rule cannot change while the sport has competitions.");
+            }
+            existingSport.setScoreRule(updatedSport.getScoreRule());
+        }
         if (updatedSport.getIconUrl() != null) {
             existingSport.setIconUrl(updatedSport.getIconUrl());
         }

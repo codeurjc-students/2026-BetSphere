@@ -60,6 +60,22 @@ class CatalogDatabaseIntegrationTest {
 
     @Test
     @Transactional
+    void changingAnEmptyCompetitionSportClearsThePreviousTennisFormat() {
+        var tennis = sports.findByName("Tennis").orElseThrow();
+        var football = sports.findByName("Football").orElseThrow();
+        var competition = competitionService.save(
+                new Competition("Empty tournament QA", null, tennis, null), tennis.getId());
+        assertThat(competition.getDefaultBestOfSets()).isEqualTo(3);
+
+        var updated = competitionService.update(competition.getId(),
+                new Competition("Empty tournament QA", null, football, null), football.getId());
+
+        assertThat(updated.getSport().getId()).isEqualTo(football.getId());
+        assertThat(updated.getDefaultBestOfSets()).isNull();
+    }
+
+    @Test
+    @Transactional
     void sportServiceLoadsCompetitionRelationshipsFromMysql() {
         var football = sports.findByName("Football").orElseThrow();
 
@@ -175,6 +191,7 @@ class CatalogDatabaseIntegrationTest {
         try {
             assertThat(matchService.getMatch(saved.getId()).getGameStatus()).isEqualTo("SCHEDULED");
             match.setGameStatus("FINISHED");
+            match.setScore(es.codeurjc.betsphere.model.MatchScore.totals(2, 1));
             matchService.update(saved.getId(), match);
             assertThat(matchService.getMatch(saved.getId()).getGameStatus()).isEqualTo("FINISHED");
         } finally {

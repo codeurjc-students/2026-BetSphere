@@ -123,6 +123,7 @@ class AdminOperationsApiE2ETest {
                 .body(payload).post("/api/v1/matches/").then().statusCode(201)
                 .body("competitionId", equalTo(competitionId)).extract().path("id");
         payload.put("gameStatus", "FINISHED");
+        payload.put("score", Map.of("homeTotal", 2, "awayTotal", 1));
         withCsrf(port).auth().oauth2(token).contentType(ContentType.JSON)
                 .body(payload).put("/api/v1/matches/{id}", id).then().statusCode(200)
                 .body("gameStatus", equalTo("FINISHED"));

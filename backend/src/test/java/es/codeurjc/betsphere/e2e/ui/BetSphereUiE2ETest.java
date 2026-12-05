@@ -379,10 +379,10 @@ class BetSphereUiE2ETest extends BrowserTestSupport {
         By created = By.xpath("//tbody/tr[td[normalize-space()='Barcelona vs Atletico Madrid'] and td[contains(.,'SCHEDULED')]]");
         openAdminRowAction(wait, created, "Edit");
         wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("admin-gameStatus")));
-        selectAdminOption(driver, "gameStatus", "Finished");
+        selectAdminOption(driver, "gameStatus", "Live");
         saveAdminRecord(wait, "Matches");
 
-        By updated = By.xpath("//tbody/tr[td[normalize-space()='Barcelona vs Atletico Madrid'] and td[contains(.,'FINISHED')]]");
+        By updated = By.xpath("//tbody/tr[td[normalize-space()='Barcelona vs Atletico Madrid'] and td[contains(.,'PLAYING')]]");
         deleteAdminRecord(wait, updated);
     }
 

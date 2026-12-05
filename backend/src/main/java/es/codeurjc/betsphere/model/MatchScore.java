@@ -5,6 +5,9 @@ import java.util.List;
 public record MatchScore(Integer homeTotal, Integer awayTotal, List<SetScore> sets) {
 
     public MatchScore {
+        if (sets != null && sets.stream().anyMatch(java.util.Objects::isNull)) {
+            throw new IllegalArgumentException("A set cannot be null.");
+        }
         sets = sets == null ? List.of() : List.copyOf(sets);
         if (sets.isEmpty()) {
             if (homeTotal == null || awayTotal == null || homeTotal < 0 || awayTotal < 0) {

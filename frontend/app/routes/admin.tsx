@@ -65,7 +65,7 @@ const fieldMap: Record<Entity, Field[]> = {
     { name: "competitionId", label: "Competition", type: "select" }, { name: "matchDate", label: "Date and time", type: "datetime-local" },
     { name: "homeOdds", label: "Home odds", type: "number" }, { name: "drawOdds", label: "Draw odds", type: "number" },
     { name: "awayOdds", label: "Away odds", type: "number" },
-    { name: "gameStatus", label: "Status", type: "select", options: [{ value: "SCHEDULED", label: "Scheduled" }, { value: "LIVE", label: "Live" }, { value: "FINISHED", label: "Finished" }] },
+    { name: "gameStatus", label: "Status", type: "select", options: [{ value: "SCHEDULED", label: "Scheduled" }, { value: "PLAYING", label: "Live" }, { value: "FINISHED", label: "Finished" }] },
   ],
 };
 
@@ -155,6 +155,7 @@ export default function AdminPage({ loaderData }: Route.ComponentProps) {
       if (field.name === "sportId") values.sportId = String((item as CompetitionDTO).sport.id);
       else if (field.name === "homeTeamId" || field.name === "awayTeamId" || field.name === "competitionId") values[field.name] = String(source[field.name] ?? "");
       else if (field.name === "matchDate") values.matchDate = String(source.matchDate ?? "").slice(0, 16);
+      else if (field.name === "gameStatus" && source.gameStatus === "LIVE") values.gameStatus = "PLAYING";
       else values[field.name] = source[field.name] == null ? "" : String(source[field.name]);
     }
     setForm(values);

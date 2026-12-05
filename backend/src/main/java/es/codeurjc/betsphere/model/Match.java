@@ -52,6 +52,8 @@ public class Match {
 
     private Integer bestOfSets;
 
+    private LocalDateTime finishedAt;
+
     public Match(){
     }
 
@@ -106,6 +108,8 @@ public class Match {
     public void setScore(MatchScore score) { this.score = score; }
 
     public Integer getBestOfSets() { return bestOfSets; }
+    public LocalDateTime getFinishedAt() { return finishedAt; }
+    public void setFinishedAt(LocalDateTime finishedAt) { this.finishedAt = finishedAt; }
     public void setBestOfSets(Integer bestOfSets) {
         ScoreRule.validateBestOfSets(bestOfSets);
         this.bestOfSets = bestOfSets;

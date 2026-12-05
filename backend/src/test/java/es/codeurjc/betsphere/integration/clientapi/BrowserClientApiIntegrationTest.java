@@ -341,13 +341,13 @@ class BrowserClientApiIntegrationTest extends BrowserTestSupport {
                     homeOdds: null, drawOdds: null, awayOdds: null, gameStatus: 'SCHEDULED'
                 };
                 const created = await addMatch(payload);
-                const updated = await updateMatch(created.id, { ...payload, gameStatus: 'FINISHED' });
+                const updated = await updateMatch(created.id, { ...payload, gameStatus: 'PLAYING' });
                 await deleteMatch(created.id);
                 return { created: created.gameStatus, updated: updated.gameStatus,
                     deleted: !(await getMatches()).some(match => match.id === created.id) };
                 """);
 
-        assertThat(result).isEqualTo(Map.of("created", "SCHEDULED", "updated", "FINISHED", "deleted", true));
+        assertThat(result).isEqualTo(Map.of("created", "SCHEDULED", "updated", "PLAYING", "deleted", true));
     }
 
     @Test
