@@ -16,6 +16,7 @@ import { formatDateTime } from "../services/format-date";
 import LoadMore from "../components/LoadMore";
 import type { PageDTO } from "../dtos/PageDTO";
 import { performAdminAction, type AdminEntity } from "../services/admin-actions";
+import { statusLabels } from "../services/match-lifecycle";
 
 const PAGE_SIZE = 10;
 
@@ -66,7 +67,7 @@ const fieldMap: Record<Entity, Field[]> = {
     { name: "homeOdds", label: "Home odds", type: "number" }, { name: "drawOdds", label: "Draw odds", type: "number" },
     { name: "awayOdds", label: "Away odds", type: "number" },
     { name: "bestOfSets", label: "Tennis format override (optional)", type: "select", options: [{ value: "3", label: "Best of 3 sets" }, { value: "5", label: "Best of 5 sets" }] },
-    { name: "gameStatus", label: "Status", type: "select", options: [{ value: "SCHEDULED", label: "Scheduled" }, { value: "PLAYING", label: "Live" }, { value: "FINISHED", label: "Finished" }] },
+    { name: "gameStatus", label: "Status", type: "select", options: Object.entries(statusLabels).filter(([value]) => value !== "LIVE").map(([value, label]) => ({ value, label })) },
   ],
 };
 

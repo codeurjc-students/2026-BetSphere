@@ -31,7 +31,9 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
             where (:query is null or locate(lower(:query), lower(concat(
                 coalesce(home.name, m.homeTeam, ''), ' ', coalesce(away.name, m.awayTeam, '')
             ))) > 0)
-            and (:status is null or m.gameStatus = :status)
+            and (:status is null or m.gameStatus = :status
+                or (:status = 'PLAYING' and m.gameStatus = 'LIVE')
+                or (:status = 'LIVE' and m.gameStatus = 'PLAYING'))
             and (:fromDate is null or m.matchDate >= :fromDate)
             """)
     Page<Match> search(@Param("query") String query, @Param("status") String status,

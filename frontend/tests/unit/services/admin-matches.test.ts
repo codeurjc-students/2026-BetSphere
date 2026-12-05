@@ -35,3 +35,11 @@ it.each(["create", "edit", "delete"] as const)("handles the match %s form", asyn
   if (intent === "edit") expect(updateMatch).toHaveBeenCalledWith(12, payload);
   if (intent === "delete") expect(deleteMatch).toHaveBeenCalledWith(12);
 });
+
+it.each(["POSTPONED", "CANCELLED"])("preserves %s when saving match metadata", async (gameStatus) => {
+  const body = new FormData();
+  Object.entries({ entity: "matches", intent: "edit", id: "12", homeTeamId: "1", awayTeamId: "2", competitionId: "3", matchDate: "2030-06-01T18:00", gameStatus })
+    .forEach(([name, value]) => body.set(name, value));
+  await performAdminAction(new Request("http://localhost/admin", { method: "POST", body }));
+  expect(updateMatch).toHaveBeenCalledWith(12, expect.objectContaining({ gameStatus }));
+});

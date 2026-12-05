@@ -30,8 +30,8 @@ export function getRecentMatches(userId: number): ViewedMatch[] {
 export function rememberMatch(userId: number, match: MatchViewDTO) {
   const record: ViewedMatch = {
     id: match.id,
-    name: `${match.homeTeam.name} vs ${match.awayTeam.name}`,
-    competition: match.competition.name,
+    name: `${match.homeTeam?.name ?? match.homeTeamName ?? "Home participant"} vs ${match.awayTeam?.name ?? match.awayTeamName ?? "Away participant"}`,
+    competition: match.competition?.name ?? "Unassigned competition",
     viewedAt: new Date().toISOString(),
   };
   const previous = getRecentMatches(userId).filter(({ id }) => id !== match.id);

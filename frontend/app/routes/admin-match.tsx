@@ -62,6 +62,8 @@ export async function clientAction(args: Route.ClientActionArgs) {
 function ScoreEditor({ match, busy }: { match: MatchViewDTO; busy: boolean }) {
     const [sets, setSets] = useState<SetScoreDTO[]>(match.score?.sets?.length ? match.score.sets : [{ homeGames: 0, awayGames: 0, completed: false }]);
     const [bestOfSets, setBestOfSets] = useState(match.bestOfSets ?? 3);
+    const homeName = match.homeTeam?.name ?? match.homeTeamName ?? "Home participant";
+    const awayName = match.awayTeam?.name ?? match.awayTeamName ?? "Away participant";
     const tennis = match.scoreRule === "TENNIS";
     const unit = match.scoreRule === "BASKETBALL" ? "points" : "goals";
     const changeSet = (index: number, patch: Partial<SetScoreDTO>) => setSets((current) => current.map((set, i) => i === index ? { ...set, ...patch } : set));
@@ -79,9 +81,9 @@ function ScoreEditor({ match, busy }: { match: MatchViewDTO; busy: boolean }) {
             {sets.map((set, index) => <fieldset className="operations-set" key={index}>
                 <legend className="h6">Set {index + 1}</legend>
                 <div className="row g-3">
-                    <div className="col-6"><label className="form-label" htmlFor={`set-home-${index}`}>{match.homeTeam.name}</label>
+                    <div className="col-6"><label className="form-label" htmlFor={`set-home-${index}`}>{homeName}</label>
                         <input className="form-control" id={`set-home-${index}`} name="homeGames" type="number" min="0" max="7" step="1" required value={Number.isNaN(set.homeGames) ? "" : set.homeGames} onChange={(event) => changeSet(index, { homeGames: event.target.value === "" ? NaN : Number(event.target.value) })} /></div>
-                    <div className="col-6"><label className="form-label" htmlFor={`set-away-${index}`}>{match.awayTeam.name}</label>
+                    <div className="col-6"><label className="form-label" htmlFor={`set-away-${index}`}>{awayName}</label>
                         <input className="form-control" id={`set-away-${index}`} name="awayGames" type="number" min="0" max="7" step="1" required value={Number.isNaN(set.awayGames) ? "" : set.awayGames} onChange={(event) => changeSet(index, { awayGames: event.target.value === "" ? NaN : Number(event.target.value) })} /></div>
                 </div>
                 <div className="form-check mt-3"><input className="form-check-input" id={`set-completed-${index}`} type="checkbox" name={`completed-${index}`} checked={set.completed} onChange={(event) => changeSet(index, { completed: event.target.checked })} /><label className="form-check-label" htmlFor={`set-completed-${index}`}>Set {index + 1} completed</label></div>
@@ -91,8 +93,8 @@ function ScoreEditor({ match, busy }: { match: MatchViewDTO; busy: boolean }) {
                 <button className="btn btn-outline-light" type="button" disabled={sets.length <= 1} onClick={() => setSets((current) => current.slice(0, -1))}>Remove last set</button>
             </div>
         </> : <div className="row g-3 mb-4">
-            <div className="col-6"><label className="form-label" htmlFor="score-home">{match.homeTeam.name}</label><input id="score-home" className="form-control operations-total" name="homeTotal" type="number" min="0" step="1" required defaultValue={match.score?.homeTotal ?? 0} /></div>
-            <div className="col-6"><label className="form-label" htmlFor="score-away">{match.awayTeam.name}</label><input id="score-away" className="form-control operations-total" name="awayTotal" type="number" min="0" step="1" required defaultValue={match.score?.awayTotal ?? 0} /></div>
+            <div className="col-6"><label className="form-label" htmlFor="score-home">{homeName}</label><input id="score-home" className="form-control operations-total" name="homeTotal" type="number" min="0" step="1" required defaultValue={match.score?.homeTotal ?? 0} /></div>
+            <div className="col-6"><label className="form-label" htmlFor="score-away">{awayName}</label><input id="score-away" className="form-control operations-total" name="awayTotal" type="number" min="0" step="1" required defaultValue={match.score?.awayTotal ?? 0} /></div>
         </div>}
         <button className="btn btn-brand" type="submit">{busy ? "Saving…" : "Save score"}</button>
         <p className="muted small mt-3 mb-0">Saving the score does not finish the match. Update the status after confirming the result.</p>

@@ -35,6 +35,14 @@ Las funcionalidades disponibles desde la interfaz se presentan con sus capturas 
 | Usuario administrador | Bloqueo, desbloqueo y baneo de usuarios. | Pendiente | El panel solo permite consultar usuarios; no implementa estos controles de moderación. |
 | Usuario administrador | Inicio/cierre de eventos y actualización de marcadores. | Implementada | El administrador dispone de Match operations, con búsqueda y filtro de partidos y una ficha para iniciar, aplazar, cancelar o finalizar eventos y actualizar marcadores. Fútbol y baloncesto usan totales; tenis usa sets y formato al mejor de tres o cinco. La ficha pública y el calendario muestran el marcador guardado. Se identifica al último administrador que modificó el partido y la fecha del cambio, sin almacenar un historial. La gestión es manual; la sincronización automática con proveedores externos sigue pendiente. |
 
+### Gestión manual de partidos en desarrollo para la versión 0.2
+
+El acceso a Match operations se encuentra en el panel y en la ficha pública para administradores. La ficha de gestión permite actualizar el marcador y el estado por separado y muestra el último administrador y la fecha de modificación. La edición del marcador está limitada a partidos en directo o finalizados.
+
+![Gestión de un partido de fútbol y datos de última modificación en escritorio](images/v0.2/match-operations-desktop.png)
+
+![Estado y última modificación de un partido de tenis en móvil](images/v0.2/match-operations-mobile.png)
+
 ## Funcionalidad avanzada
 
 | Rol | Funcionalidad | Estado | Descripción actual |

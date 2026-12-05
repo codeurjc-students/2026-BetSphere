@@ -17,7 +17,7 @@ afterEach(() => {
   routers.splice(0).forEach((router) => router.dispose());
 });
 
-function renderAdmin({ allowDeletion = false } = {}) {
+function renderAdmin({ allowDeletion = false, matchStatus = null as string | null } = {}) {
   let deleted = false;
   const action = vi.fn(async ({ request }: { request: Request }) => {
     const data = await request.formData();
@@ -34,7 +34,11 @@ function renderAdmin({ allowDeletion = false } = {}) {
     }
     return {
       kind: "initial" as const,
-      pages: { sports: deleted ? page([tennis]) : page([football], 0, 2), competitions: page([]), matches: page([]), teams: page([]), users: page([]) },
+      pages: { sports: deleted ? page([tennis]) : page([football], 0, 2), competitions: page([]), matches: page(matchStatus ? [{
+        id: 12, homeTeam: "Home", awayTeam: "Away", homeTeamId: 1, awayTeamId: 2, competitionId: 3,
+        matchDate: "2030-06-01T18:00", gameStatus: matchStatus, homeOdds: null, drawOdds: null, awayOdds: null,
+        score: null, scoreRule: "FOOTBALL" as const, bestOfSets: null, finishedAt: null,
+      }] : []), teams: page([]), users: page([]) },
       options: { sports: [football], competitions: [], teams: [], matchDependencies: [] },
     };
   };
@@ -63,6 +67,16 @@ it("appends another page and hides creation controls on the Users tab", async ()
   fireEvent.click(screen.getByRole("tab", { name: /Users/ }));
   expect(screen.getByText("No records found yet.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "New record" })).not.toBeInTheDocument();
+});
+
+it.each(["POSTPONED", "CANCELLED"])("keeps %s selected when editing match metadata", async (matchStatus) => {
+  renderAdmin({ matchStatus });
+  await screen.findByText("Football");
+  fireEvent.click(screen.getByRole("tab", { name: /Matches/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  const status = screen.getByLabelText("Status") as HTMLSelectElement;
+  expect(status).toHaveValue(matchStatus);
+  expect(status.checkValidity()).toBe(true);
 });
 
 it("keeps the edit form open and shows the error after a failed save", async () => {

@@ -8,7 +8,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 public class WebController {
 
     @GetMapping({"/", "/matches", "/match/{id}", "/team/{id}", "/sport/{id}",
-            "/competition/{id}", "/login", "/register", "/profile", "/history", "/admin"})
+            "/competition/{id}", "/login", "/register", "/profile", "/history", "/admin",
+            "/admin/matches", "/admin/matches/{id}"})
     public String index(@PathVariable(name = "id", required = false) String id) {
         return "forward:/index.html";
     }

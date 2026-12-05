@@ -23,10 +23,40 @@ import io.restassured.response.ValidatableResponse;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(properties = {"server.port=0", "server.ssl.enabled=false"})
 @Import(MysqlTestConfiguration.class)
+@org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 class MatchLifecycleApiE2ETest {
 
     @LocalServerPort
     private int port;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.test.web.servlet.MockMvc mvc;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private es.codeurjc.betsphere.repository.MatchRepository matches;
+
+    @Test
+    void retainedNamesRemainAvailableWhenLegacyReferencesAndScoreAreMissing() {
+        var fixture = matches.save(new es.codeurjc.betsphere.model.Match("Legacy Home", "Legacy Away",
+                java.time.LocalDateTime.now(), 2.0, null, 2.0, "SCHEDULED"));
+        try {
+            given().port(port).get("/api/v1/matches/{id}", fixture.getId()).then().statusCode(200)
+                    .body("homeTeam", nullValue()).body("awayTeam", nullValue()).body("competition", nullValue())
+                    .body("homeTeamName", equalTo("Legacy Home")).body("awayTeamName", equalTo("Legacy Away"))
+                    .body("score", nullValue()).body("lastModifiedAt", nullValue());
+        } finally {
+            matches.deleteById(fixture.getId());
+        }
+    }
+
+    @Test
+    void directMatchOperationsNavigationReachesTheSpaShellWithoutABearerHeader() throws Exception {
+        for (String path : List.of("/admin/matches", "/admin/matches/42")) {
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl("/index.html"));
+        }
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     private es.codeurjc.betsphere.repository.UserRepository users;

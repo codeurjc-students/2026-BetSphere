@@ -139,6 +139,18 @@ class MatchIntegrationTest {
     }
 
     @Test
+    void liveSearchIncludesBothLegacyAndCurrentStatusNames() {
+        matchRepository.deleteAll();
+        var old = matchRepository.save(new Match("Live Home", "Live Away", LocalDateTime.now(), 2.0, null, 2.0, "LIVE"));
+        var current = matchRepository.save(new Match("Live Home", "Other", LocalDateTime.now(), 2.0, null, 2.0, "PLAYING"));
+        matchRepository.save(new Match("Live Home", "Scheduled", LocalDateTime.now(), 2.0, null, 2.0, "SCHEDULED"));
+        for (String status : List.of("LIVE", "PLAYING")) {
+            var matches = matchService.searchMatches("Live Home", status, PageRequest.of(0, 10, Sort.by("id")));
+            assertEquals(List.of(old.getId(), current.getId()), matches.map(Match::getId).getContent());
+        }
+    }
+
+    @Test
     void scheduledSearchIncludesOverdueMatchesAndExcludesFinishedMatches() {
         matchRepository.deleteAll();
         var now = LocalDateTime.now();

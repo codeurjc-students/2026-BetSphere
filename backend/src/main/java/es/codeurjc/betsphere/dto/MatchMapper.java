@@ -23,6 +23,8 @@ public interface MatchMapper {
 
     @Mapping(target = "homeTeam", source = "homeTeamRef")
     @Mapping(target = "awayTeam", source = "awayTeamRef")
+    @Mapping(target = "homeTeamName", source = "homeTeam")
+    @Mapping(target = "awayTeamName", source = "awayTeam")
     @Mapping(target = "competition", source = "competition")
     @Mapping(target = "bestOfSets", source = "effectiveBestOfSets")
     @Mapping(target = "scoreRule", source = "competition.sport.scoreRule")

@@ -65,11 +65,11 @@ export default function FixtureExplorer({
         <div className="fixture-programme">
           {visible.map((match) => (
             <Link className="programme-row" to={`/match/${match.id}`} key={match.id}
-              aria-label={`${match.homeTeam} vs ${match.awayTeam}`} aria-describedby={`fixture-odds-${match.id}`}>
+              aria-label={`${match.homeTeam} vs ${match.awayTeam}`} aria-describedby={`fixture-status-${match.id} fixture-odds-${match.id}${match.score ? ` fixture-score-${match.id}` : ""}`}>
               <span className="programme-meta">
                 <time dateTime={match.matchDate}>{formatDateTime(match.matchDate)}</time>
-                <span className="match-status">{match.gameStatus.replaceAll("_", " ")}</span>
-                {match.score && <strong aria-label="Score">{scoreSummary(match.score)}</strong>}
+                <span className="match-status" id={`fixture-status-${match.id}`}>{match.gameStatus.replaceAll("_", " ")}</span>
+                {match.score && <strong><span aria-hidden="true">{scoreSummary(match.score)}</span><span className="visually-hidden" id={`fixture-score-${match.id}`}>{`Score ${scoreSummary(match.score)}`}</span></strong>}
               </span>
               <span className="programme-teams">
                 <span>{match.homeTeamLogoUrl && <img src={match.homeTeamLogoUrl} alt="" />}{match.homeTeam}</span>

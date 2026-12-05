@@ -19,5 +19,7 @@ public record MatchDetailDTO(
         LocalDateTime finishedAt,
         ScoreRule scoreRule,
         String lastModifiedBy,
-        LocalDateTime lastModifiedAt
+        LocalDateTime lastModifiedAt,
+        String homeTeamName,
+        String awayTeamName
 ) {}
