@@ -27,6 +27,7 @@ public interface MatchMapper {
     @Mapping(target = "homeTeamRef.id", source = "homeTeamId")
     @Mapping(target = "awayTeamRef.id", source = "awayTeamId")
     @Mapping(target = "competition.id", source = "competitionId")
+    @Mapping(target = "score", ignore = true)
     Match toEntity(MatchDTO dto);
 
     List<MatchDTO> toDTOs(List<Match> matches);

@@ -1,6 +1,7 @@
 package es.codeurjc.betsphere.integration.database;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDateTime;
@@ -17,6 +18,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import es.codeurjc.betsphere.model.Match;
+import es.codeurjc.betsphere.model.MatchScore;
+import es.codeurjc.betsphere.model.MatchScore.SetScore;
 import es.codeurjc.betsphere.repository.MatchRepository;
 import es.codeurjc.betsphere.service.MatchService;
 
@@ -50,6 +53,25 @@ class MatchIntegrationTest {
         assertEquals("Liverpool", matches.get(0).getHomeTeam());
         assertEquals("Chelsea", matches.get(0).getAwayTeam());
         assertTrue(mysqlContainer.isRunning());
+    }
+
+    @Test
+    void persistsTotalsAndOrderedSetsWhileKeepingUnscoredMatches() {
+        LocalDateTime now = LocalDateTime.now();
+        Match football = new Match("Arsenal", "Everton", now, 2.0, 3.0, 4.0, "FINISHED");
+        football.setScore(MatchScore.totals(0, 0));
+        Match basketball = new Match("ALBA Berlin", "Olympiacos", now, 2.0, null, 4.0, "FINISHED");
+        basketball.setScore(MatchScore.totals(82, 76));
+        Match tennis = new Match("Player one", "Player two", now, 2.0, null, 4.0, "PLAYING");
+        tennis.setScore(MatchScore.bySets(List.of(
+                new SetScore(6, 4, true), new SetScore(3, 6, true), new SetScore(5, 2, false))));
+        Match scheduled = new Match("Chelsea", "Liverpool", now, 2.0, 3.0, 4.0, "SCHEDULED");
+        matchRepository.saveAllAndFlush(List.of(football, basketball, tennis, scheduled));
+
+        assertEquals(football.getScore(), matchRepository.findById(football.getId()).orElseThrow().getScore());
+        assertEquals(basketball.getScore(), matchRepository.findById(basketball.getId()).orElseThrow().getScore());
+        assertEquals(tennis.getScore(), matchRepository.findById(tennis.getId()).orElseThrow().getScore());
+        assertNull(matchRepository.findById(scheduled.getId()).orElseThrow().getScore());
     }
 
     @Test

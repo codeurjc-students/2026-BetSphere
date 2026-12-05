@@ -2,6 +2,10 @@ package es.codeurjc.betsphere.model;
 
 import java.time.LocalDateTime;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -41,6 +45,10 @@ public class Match {
     private Double awayOdds;
     
     private String gameStatus; // SCHEDULED, PLAYING, FINISHED
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "match_score")
+    private MatchScore score;
 
     public Match(){
     }
@@ -92,5 +100,7 @@ public class Match {
     public String getGameStatus() { return gameStatus; }
     public void setGameStatus(String gameStatus) { this.gameStatus = gameStatus; }
 
+    public MatchScore getScore() { return score; }
+    public void setScore(MatchScore score) { this.score = score; }
 
 }
