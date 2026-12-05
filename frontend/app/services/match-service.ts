@@ -2,6 +2,7 @@ import type { MatchDTO } from "../dtos/MatchDTO";
 import type { MatchInputDTO } from "../dtos/MatchInputDTO";
 import type { MatchViewDTO } from "../dtos/MatchViewDTO";
 import type { PageDTO } from "../dtos/PageDTO";
+import type { MatchScoreUpdateDTO, MatchStatusDTO } from "../dtos/MatchScoreDTO";
 import { apiFetch, throwRouteResponse } from "./api-client";
 
 const API_URL = "/api/v1/matches"
@@ -48,4 +49,18 @@ export async function updateMatch(id: number, match: MatchInputDTO): Promise<Mat
 
 export async function deleteMatch(id: number): Promise<void> {
     await apiFetch(`${API_URL}/${id}`, { method: "DELETE" });
+}
+
+export async function updateMatchScore(id: number, payload: MatchScoreUpdateDTO): Promise<MatchDTO> {
+    const res = await apiFetch(`${API_URL}/${id}/score`, {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    });
+    return res.json();
+}
+
+export async function updateMatchStatus(id: number, payload: MatchStatusDTO): Promise<MatchDTO> {
+    const res = await apiFetch(`${API_URL}/${id}/status`, {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    });
+    return res.json();
 }

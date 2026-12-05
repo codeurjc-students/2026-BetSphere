@@ -1,28 +1,28 @@
 package es.codeurjc.betsphere.service;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
 
-import org.springframework.stereotype.Service;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import es.codeurjc.betsphere.model.Competition;
 import es.codeurjc.betsphere.model.Match;
 import es.codeurjc.betsphere.model.MatchScore;
 import es.codeurjc.betsphere.model.ScoreRule;
-import es.codeurjc.betsphere.repository.MatchRepository;
-import java.util.NoSuchElementException;
-import es.codeurjc.betsphere.repository.TeamRepository;
-import es.codeurjc.betsphere.repository.CompetitionRepository;
 import es.codeurjc.betsphere.model.Team;
-import es.codeurjc.betsphere.model.Competition;
-import org.springframework.transaction.annotation.Transactional;
+import es.codeurjc.betsphere.model.User;
+import es.codeurjc.betsphere.repository.CompetitionRepository;
+import es.codeurjc.betsphere.repository.MatchRepository;
+import es.codeurjc.betsphere.repository.TeamRepository;
 
 @Service
 public class MatchService {
@@ -36,11 +36,14 @@ public class MatchService {
             "CANCELLED", Set.of());
     
     private final MatchRepository matchRepo;
+    private final Clock clock;
     private final TeamRepository teamRepository;
     private final CompetitionRepository competitionRepository;
 
-    public MatchService(MatchRepository matchRepo, TeamRepository teamRepository, CompetitionRepository competitionRepository){
+    public MatchService(MatchRepository matchRepo, TeamRepository teamRepository,
+            CompetitionRepository competitionRepository, Clock clock) {
         this.matchRepo = matchRepo;
+        this.clock = clock;
         this.teamRepository = teamRepository;
         this.competitionRepository = competitionRepository;
     }
@@ -57,8 +60,7 @@ public class MatchService {
         if (team == null && gameStatus == null) {
             return getAllMatches(pageable);
         }
-        LocalDateTime fromDate = "SCHEDULED".equals(gameStatus) ? LocalDateTime.now(ZoneId.systemDefault()) : null;
-        return matchRepo.search(team, gameStatus, fromDate, pageable);
+        return matchRepo.search(team, gameStatus, null, pageable);
     }
 
     public List<Match> getMatchesByCompetition(Long competitionId) {
@@ -73,19 +75,26 @@ public class MatchService {
     }
 
     @Transactional
-    public Match create(Match match) {
+    public Match create(Match match, User author) {
+        requireAuthor(author);
         match.setId(null);
         assignRelationships(match);
+        if (match.getScore() != null) requireScoreEditing(match.getGameStatus());
         match.setBestOfSets(match.getEffectiveBestOfSets());
         validate(match);
         applyStatus(match, match.getGameStatus(), true);
+        markModified(match, author);
         return matchRepo.save(match);
     }
 
     @Transactional
-    public Match update(Long id, Match data) {
+    public Match update(Long id, Match data, User author) {
+        requireAuthor(author);
         Match match = getMatchForUpdate(id);
         assignRelationships(data);
+        if (data.getScore() != null && !Objects.equals(data.getScore(), match.getScore())) {
+            requireScoreEditing(data.getGameStatus() == null ? match.getGameStatus() : data.getGameStatus());
+        }
         if (match.getScore() != null
                 && (match.getHomeTeamRef() == null || match.getAwayTeamRef() == null || match.getCompetition() == null
                 || !match.getHomeTeamRef().getId().equals(data.getHomeTeamRef().getId())
@@ -114,6 +123,7 @@ public class MatchService {
         validateTransition(match.getGameStatus(), data.getGameStatus());
         // Validate the new result before modifying the managed match.
         applyStatus(data, data.getGameStatus(), !data.getGameStatus().equals(match.getGameStatus()));
+        if (sameDetails(match, data)) return match;
         match.setHomeTeamRef(data.getHomeTeamRef());
         match.setAwayTeamRef(data.getAwayTeamRef());
         match.setCompetition(data.getCompetition());
@@ -127,36 +137,79 @@ public class MatchService {
         if (data.getFinishedAt() != null) {
             match.setFinishedAt(data.getFinishedAt());
         }
+        markModified(match, author);
         return matchRepo.save(match);
     }
 
     @Transactional
-    public Match updateScore(Long id, MatchScore score, Integer bestOfSets) {
+    public Match updateScore(Long id, MatchScore score, Integer bestOfSets, User author) {
+        requireAuthor(author);
         Match match = getMatchForUpdate(id);
-        if (score == null || "CANCELLED".equals(match.getGameStatus())) {
-            throw new IllegalArgumentException("A score is required for a match that has not been cancelled.");
+        if (score == null) {
+            throw new IllegalArgumentException("A score is required.");
         }
+        requireScoreEditing(match.getGameStatus());
         Integer format = bestOfSets == null ? match.getEffectiveBestOfSets() : bestOfSets;
         if (match.getScore() != null && !Objects.equals(format, match.getEffectiveBestOfSets())) {
             throw new IllegalArgumentException("The tennis format cannot change after scoring has started.");
         }
         validateScore(match, score, format, match.getGameStatus());
+        MatchScore previousScore = match.getScore();
+        boolean changed = !Objects.equals(previousScore, score) || !Objects.equals(match.getEffectiveBestOfSets(), format);
         match.setBestOfSets(format);
         match.setScore(score);
+        if (changed) markModified(match, author);
         return matchRepo.save(match);
     }
 
     @Transactional
-    public Match updateStatus(Long id, String status) {
+    public Match updateStatus(Long id, String status, User author) {
+        requireAuthor(author);
         Match match = getMatchForUpdate(id);
+        String previousStatus = match.getGameStatus();
+        MatchScore previousScore = match.getScore();
         validateTransition(match.getGameStatus(), status);
         applyStatus(match, status, !status.equals(match.getGameStatus()));
+        if (!Objects.equals(previousStatus, status) || !Objects.equals(previousScore, match.getScore())) {
+            markModified(match, author);
+        }
         return matchRepo.save(match);
     }
 
     private Match getMatchForUpdate(Long id) {
         return matchRepo.findByIdForUpdate(id)
                 .orElseThrow(() -> new NoSuchElementException("Match not found"));
+    }
+
+    private void requireAuthor(User author) {
+        if (author == null || author.getId() == null || author.getUsername() == null || author.getUsername().isBlank()) {
+            throw new IllegalArgumentException("An identified administrator is required to modify a match.");
+        }
+    }
+
+    private void markModified(Match match, User author) {
+        match.setLastModifiedById(author.getId());
+        match.setLastModifiedBy(author.getUsername());
+        match.setLastModifiedAt(LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS));
+    }
+
+    private boolean sameDetails(Match current, Match requested) {
+        return Objects.equals(current.getHomeTeamRef() == null ? null : current.getHomeTeamRef().getId(), requested.getHomeTeamRef().getId())
+                && Objects.equals(current.getAwayTeamRef() == null ? null : current.getAwayTeamRef().getId(), requested.getAwayTeamRef().getId())
+                && Objects.equals(current.getCompetition() == null ? null : current.getCompetition().getId(), requested.getCompetition().getId())
+                && Objects.equals(current.getMatchDate(), requested.getMatchDate())
+                && Objects.equals(current.getHomeOdds(), requested.getHomeOdds())
+                && Objects.equals(current.getDrawOdds(), requested.getDrawOdds())
+                && Objects.equals(current.getAwayOdds(), requested.getAwayOdds())
+                && Objects.equals(current.getGameStatus(), requested.getGameStatus())
+                && Objects.equals(current.getScore(), requested.getScore())
+                && Objects.equals(current.getEffectiveBestOfSets(), requested.getEffectiveBestOfSets());
+    }
+
+    private void requireScoreEditing(String status) {
+        if (!"PLAYING".equals(status) && !"LIVE".equals(status) && !"FINISHED".equals(status)) {
+            throw new IllegalArgumentException("Scores can only be edited for live or finished matches.");
+        }
     }
 
     private void validateTransition(String current, String requested) {
@@ -189,7 +242,7 @@ public class MatchService {
         match.setScore(score);
         match.setGameStatus(status);
         if (changed && "FINISHED".equals(status)) {
-            match.setFinishedAt(LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS));
+            match.setFinishedAt(LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS));
         }
     }
 

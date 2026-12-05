@@ -2,6 +2,7 @@ import { addCompetition, updateCompetition, deleteCompetition, createTeam, uploa
 import { getTeam, updateTeam, deleteTeam, uploadTeamImage } from "./team-service";
 import { addSport, updateSport, deleteSport, uploadSportImage } from "./sport-service";
 import { addMatch, updateMatch, deleteMatch } from "./match-service";
+import type { ScoreRule } from "../dtos/MatchScoreDTO";
 
 export type AdminEntity = "users" | "sports" | "competitions" | "teams" | "matches";
 type AdminActionResult =
@@ -33,11 +34,12 @@ export async function performAdminAction(request: Request): Promise<AdminActionR
     }
 
     if (entity === "sports") {
-      const saved = intent === "edit" ? await updateSport(id, { name: value("name") }) : await addSport({ name: value("name") });
+      const payload = { name: value("name"), ...(value("scoreRule") ? { scoreRule: value("scoreRule") as ScoreRule } : {}) };
+      const saved = intent === "edit" ? await updateSport(id, payload) : await addSport(payload);
       entitySaved = true;
       if (image instanceof File && image.size > 0) await uploadSportImage(saved.id, image);
     } else if (entity === "competitions") {
-      const payload = { name: value("name"), country: value("country"), sportId: Number(value("sportId")) };
+      const payload = { name: value("name"), country: value("country"), sportId: Number(value("sportId")), ...(value("defaultBestOfSets") ? { defaultBestOfSets: Number(value("defaultBestOfSets")) } : {}) };
       const saved = intent === "edit" ? await updateCompetition(id, payload) : await addCompetition(payload);
       entitySaved = true;
       if (image instanceof File && image.size > 0) await uploadCompetitionImage(saved.id, image);
@@ -51,7 +53,7 @@ export async function performAdminAction(request: Request): Promise<AdminActionR
       const homeTeamId = Number(value("homeTeamId"));
       const awayTeamId = Number(value("awayTeamId"));
       const [homeTeam, awayTeam] = await Promise.all([getTeam(homeTeamId), getTeam(awayTeamId)]);
-      const payload = { homeTeam: homeTeam.name, awayTeam: awayTeam.name, matchDate: value("matchDate"), homeOdds: value("homeOdds") ? Number(value("homeOdds")) : null, drawOdds: value("drawOdds") ? Number(value("drawOdds")) : null, awayOdds: value("awayOdds") ? Number(value("awayOdds")) : null, gameStatus: value("gameStatus"), homeTeamId, awayTeamId, competitionId: Number(value("competitionId")) };
+      const payload = { homeTeam: homeTeam.name, awayTeam: awayTeam.name, matchDate: value("matchDate"), homeOdds: value("homeOdds") ? Number(value("homeOdds")) : null, drawOdds: value("drawOdds") ? Number(value("drawOdds")) : null, awayOdds: value("awayOdds") ? Number(value("awayOdds")) : null, gameStatus: value("gameStatus"), homeTeamId, awayTeamId, competitionId: Number(value("competitionId")), ...(value("bestOfSets") ? { bestOfSets: Number(value("bestOfSets")) } : {}) };
       if (intent === "edit") await updateMatch(id, payload); else await addMatch(payload);
     } else {
       throw new Error("Users cannot be created or edited from this panel.");

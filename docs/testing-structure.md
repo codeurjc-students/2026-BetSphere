@@ -15,6 +15,10 @@ Las dos suites de navegador comparten el arranque de Chrome, Vite, Spring, MySQL
 
 ## Ejecución
 
+La prueba `MatchLifecycleApiE2ETest#lastModificationUsesTheAuthenticatedAuthorAndSurvivesRejectedOrRepeatedChanges` comprueba la última modificación con dos administradores, la resistencia a datos falsificados en la petición, las fechas del servidor y la privacidad de la respuesta pública. Las operaciones rechazadas o repetidas sin cambios deben conservar la autoría y fecha existentes. `MatchServiceTest` usa un reloj fijo y comprueba que no se pueda escribir sin autor. La presentación de estos datos se verifica en `match-operations.test.tsx`.
+
+La gestión de estados y marcadores tiene cobertura en `MatchLifecycleApiE2ETest` (permisos, reglas por deporte, cierre e idempotencia), `MatchServiceTest` (validación y formato), `match-operations.test.tsx` (rutas protegidas, formularios, errores y revalidación) y `match-updates.test.ts` (contratos de escritura del cliente). `BetSphereUiE2ETest#administratorCanManageFootballBasketballAndTennisScores` recorre la gestión de los tres deportes y comprueba el marcador público, el ancho móvil y el foco de teclado.
+
 El siguiente comando ejecuta todas las pruebas de Maven. Lánzalo desde `backend` en PowerShell con Docker activo y las dependencias del frontend instaladas.
 
 ```powershell
@@ -42,8 +46,8 @@ Los informes de Maven están en `backend/target/surefire-reports/`. Los informes
 
 | Nivel | Prueba y comportamiento |
 | --- | --- |
-| Unitaria del servidor | `MatchServiceTest`: normalización de criterios, delegación al repositorio, paginación y límite temporal de los próximos partidos. |
-| Integración servidor-BD | `MatchIntegrationTest`: búsqueda por local o visitante sin distinguir mayúsculas, filtros combinados, metadatos de paginación, resultados vacíos y exclusión de partidos pasados al buscar próximos encuentros. |
+| Unitaria del servidor | `MatchServiceTest`: normalización de criterios, delegación al repositorio, paginación e inclusión de partidos programados atrasados. |
+| Integración servidor-BD | `MatchIntegrationTest`: búsqueda por local o visitante sin distinguir mayúsculas, filtros combinados, metadatos de paginación, resultados vacíos y inclusión de partidos programados aunque su fecha haya pasado. |
 | E2E de API | `MatchApiE2ETest`: parámetros HTTP `q`, `status`, `page` y `size` contra el servidor y MySQL reales. |
 | Unitaria del cliente | `matches.test.tsx` y `catalog-service.test.ts`: búsqueda y estado al cargar más, limpieza de filtros, codificación de parámetros y señal de cancelación. |
 | Integración cliente-API | `BrowserClientApiIntegrationTest`: el servicio TypeScript consulta la API real con ambos filtros, recorre las páginas y comprueba una búsqueda sin coincidencias. |

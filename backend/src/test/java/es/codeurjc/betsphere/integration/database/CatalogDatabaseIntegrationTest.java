@@ -50,6 +50,9 @@ class CatalogDatabaseIntegrationTest {
     @Autowired
     private MatchService matchService;
 
+    @Autowired
+    private es.codeurjc.betsphere.repository.UserRepository users;
+
     @Test
     void sportServiceReadsNewlyPersistedSport() {
         var saved = sports.save(new Sport("Volleyball", null));
@@ -187,12 +190,13 @@ class CatalogDatabaseIntegrationTest {
         match.setHomeTeamRef(fixture.getHomeTeamRef());
         match.setAwayTeamRef(fixture.getAwayTeamRef());
 
-        var saved = matchService.create(match);
+        var administrator = users.findByEmail("admin@betsphere.com").orElseThrow();
+        var saved = matchService.create(match, administrator);
         try {
             assertThat(matchService.getMatch(saved.getId()).getGameStatus()).isEqualTo("SCHEDULED");
             match.setGameStatus("FINISHED");
             match.setScore(es.codeurjc.betsphere.model.MatchScore.totals(2, 1));
-            matchService.update(saved.getId(), match);
+            matchService.update(saved.getId(), match, administrator);
             assertThat(matchService.getMatch(saved.getId()).getGameStatus()).isEqualTo("FINISHED");
         } finally {
             matchService.delete(saved.getId());

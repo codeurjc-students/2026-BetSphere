@@ -17,5 +17,7 @@ public record MatchDetailDTO(
         MatchScoreDTO score,
         Integer bestOfSets,
         LocalDateTime finishedAt,
-        ScoreRule scoreRule
+        ScoreRule scoreRule,
+        String lastModifiedBy,
+        LocalDateTime lastModifiedAt
 ) {}

@@ -2,6 +2,7 @@ package es.codeurjc.betsphere.dto;
 
 import java.util.List;
 
+import org.mapstruct.Context;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -25,13 +26,18 @@ public interface MatchMapper {
     @Mapping(target = "competition", source = "competition")
     @Mapping(target = "bestOfSets", source = "effectiveBestOfSets")
     @Mapping(target = "scoreRule", source = "competition.sport.scoreRule")
-    MatchDetailDTO toDetailDTO(Match match);
+    @Mapping(target = "lastModifiedBy", expression = "java(administrator ? match.getLastModifiedBy() : null)")
+    @Mapping(target = "lastModifiedAt", expression = "java(administrator ? match.getLastModifiedAt() : null)")
+    MatchDetailDTO toDetailDTO(Match match, @Context boolean administrator);
 
     CompetitionSummaryDTO toSummaryDTO(es.codeurjc.betsphere.model.Competition competition);
 
     @Mapping(target = "homeTeamRef.id", source = "homeTeamId")
     @Mapping(target = "awayTeamRef.id", source = "awayTeamId")
     @Mapping(target = "competition.id", source = "competitionId")
+    @Mapping(target = "lastModifiedById", ignore = true)
+    @Mapping(target = "lastModifiedBy", ignore = true)
+    @Mapping(target = "lastModifiedAt", ignore = true)
     @Mapping(target = "finishedAt", ignore = true)
     Match toEntity(MatchDTO dto);
 

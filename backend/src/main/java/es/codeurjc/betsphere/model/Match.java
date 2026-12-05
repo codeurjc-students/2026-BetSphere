@@ -54,6 +54,10 @@ public class Match {
 
     private LocalDateTime finishedAt;
 
+    private Long lastModifiedById;
+    private String lastModifiedBy;
+    private LocalDateTime lastModifiedAt;
+
     public Match(){
     }
 
@@ -110,6 +114,13 @@ public class Match {
     public Integer getBestOfSets() { return bestOfSets; }
     public LocalDateTime getFinishedAt() { return finishedAt; }
     public void setFinishedAt(LocalDateTime finishedAt) { this.finishedAt = finishedAt; }
+    public Long getLastModifiedById() { return lastModifiedById; }
+    public void setLastModifiedById(Long lastModifiedById) { this.lastModifiedById = lastModifiedById; }
+    public String getLastModifiedBy() { return lastModifiedBy; }
+    public void setLastModifiedBy(String lastModifiedBy) { this.lastModifiedBy = lastModifiedBy; }
+    public LocalDateTime getLastModifiedAt() { return lastModifiedAt; }
+    public void setLastModifiedAt(LocalDateTime lastModifiedAt) { this.lastModifiedAt = lastModifiedAt; }
+
     public void setBestOfSets(Integer bestOfSets) {
         ScoreRule.validateBestOfSets(bestOfSets);
         this.bestOfSets = bestOfSets;

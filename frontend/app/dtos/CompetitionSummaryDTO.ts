@@ -6,4 +6,5 @@ export interface CompetitionSummaryDTO {
     country: string;
     iconUrl: string | null;
     sport: SportSummaryDTO;
+    defaultBestOfSets: number | null;
 }

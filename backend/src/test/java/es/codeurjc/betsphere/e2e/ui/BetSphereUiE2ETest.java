@@ -364,6 +364,120 @@ class BetSphereUiE2ETest extends BrowserTestSupport {
     }
 
     @Test
+    void administratorCanManageFootballBasketballAndTennisScores(ChromeDriver driver) throws Exception {
+        driver.manage().window().setSize(new org.openqa.selenium.Dimension(1280, 900));
+        var football = createOperationsMatch("La Liga", "Real Madrid", "Barcelona", null);
+        var basketball = createOperationsMatch("EuroLeague", "ALBA Berlin", "Olympiacos", null);
+        var tennis = createOperationsMatch("ATP Tour", "Rafael Nadal", "Carlos Alcaraz", 5);
+        var wait = openAdminTab(driver, "Matches");
+        driver.findElement(By.cssSelector("a[href='/admin/matches']")).sendKeys(Keys.ENTER);
+        wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("operations-query")));
+        saveOperationsScreenshot(driver, "operations-desktop");
+        driver.findElement(By.id("operations-query")).sendKeys("Barcelona");
+        driver.findElement(By.xpath("//button[normalize-space()='Search']")).sendKeys(Keys.ENTER);
+        wait.until(ExpectedConditions.elementToBeClickable(By.cssSelector(".operations-event[href='/admin/matches/" + football.getId() + "']"))).sendKeys(Keys.ENTER);
+        wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("next-match-status")));
+        assertThat(driver.findElement(By.xpath("//button[normalize-space()='Save score']")).isEnabled()).isFalse();
+        assertThat(driver.findElement(By.cssSelector(".operations-current-status")).getText()).contains("Scheduled");
+        saveOperationsScreenshot(driver, "football-desktop");
+        changeOperationsStatus(driver, wait, "PLAYING");
+        wait.until(ExpectedConditions.textToBePresentInElementLocated(By.cssSelector(".operations-current-status"), "Live"));
+        saveOperationsScreenshot(driver, "football-live-desktop");
+        setOperationsInput(driver, "score-home", "2");
+        setOperationsInput(driver, "score-away", "1");
+        saveOperationsScore(driver, wait);
+        changeOperationsStatus(driver, wait, "FINISHED");
+        assertThat(matchRepository.findById(football.getId()).orElseThrow().getScore().homeTotal()).isEqualTo(2);
+        var lastModification = By.cssSelector("[aria-label='Last modification']");
+        wait.until(ExpectedConditions.textToBePresentInElementLocated(lastModification, "admin"));
+        assertThat(driver.findElement(lastModification).findElement(By.tagName("time")).getAttribute("datetime")).endsWith("Z");
+        saveOperationsScreenshot(driver, "football-last-modification-desktop");
+        driver.findElement(By.cssSelector("a[href='/match/" + football.getId() + "']")).sendKeys(Keys.ENTER);
+        wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("[aria-label='Score 2 – 1']")));
+
+        driver.get("http://127.0.0.1:" + FRONTEND_PORT + "/admin/matches/" + basketball.getId());
+        wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("score-home")));
+        changeOperationsStatus(driver, wait, "PLAYING");
+        changeOperationsStatus(driver, wait, "FINISHED");
+        wait.until(ExpectedConditions.textToBePresentInElementLocated(By.cssSelector("[role='alert']"), "requires a winner"));
+        assertThat(matchRepository.findById(basketball.getId()).orElseThrow().getGameStatus()).isEqualTo("PLAYING");
+        setOperationsInput(driver, "score-home", "82");
+        setOperationsInput(driver, "score-away", "76");
+        saveOperationsScore(driver, wait);
+        changeOperationsStatus(driver, wait, "FINISHED");
+        assertThat(matchRepository.findById(basketball.getId()).orElseThrow().getGameStatus()).isEqualTo("FINISHED");
+
+        driver.manage().window().setSize(new org.openqa.selenium.Dimension(390, 844));
+        driver.executeCdpCommand("Emulation.setDeviceMetricsOverride", java.util.Map.of(
+                "width", 390, "height", 844, "deviceScaleFactor", 1, "mobile", true));
+        driver.get("http://127.0.0.1:" + FRONTEND_PORT + "/admin/matches/" + tennis.getId());
+        wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("next-match-status")));
+        changeOperationsStatus(driver, wait, "PLAYING");
+        for (int i = 0; i < 3; i++) {
+            setOperationsInput(driver, "set-home-" + i, "6");
+            setOperationsInput(driver, "set-away-" + i, "4");
+            driver.findElement(By.id("set-completed-" + i)).sendKeys(Keys.SPACE);
+            if (i < 2) driver.findElement(By.xpath("//button[normalize-space()='Add set']")).sendKeys(Keys.ENTER);
+        }
+        saveOperationsScore(driver, wait);
+        saveOperationsScreenshot(driver, "tennis-mobile");
+        assertThat(((Number) driver.executeScript("return window.innerWidth")).intValue()).isEqualTo(390);
+        assertThat((Boolean) driver.executeScript("return document.documentElement.scrollWidth <= window.innerWidth")).isTrue();
+        var save = driver.findElement(By.xpath("//button[normalize-space()='Save score']"));
+        driver.executeScript("arguments[0].focus()", save);
+        save.sendKeys(Keys.TAB);
+        driver.switchTo().activeElement().sendKeys(Keys.chord(Keys.SHIFT, Keys.TAB));
+        assertThat(driver.switchTo().activeElement()).isEqualTo(save);
+        assertThat((String) driver.executeScript("return getComputedStyle(arguments[0]).outlineStyle", save)).isNotEqualTo("none");
+        changeOperationsStatus(driver, wait, "FINISHED");
+        assertThat(matchRepository.findById(tennis.getId()).orElseThrow().getScore().homeSetsWon()).isEqualTo(3);
+        wait.until(ExpectedConditions.textToBePresentInElementLocated(lastModification, "admin"));
+        driver.executeScript("arguments[0].scrollIntoView({block: 'center', behavior: 'instant'})", driver.findElement(lastModification));
+        saveOperationsScreenshot(driver, "tennis-last-modification-mobile");
+        assertThat((Boolean) driver.executeScript("return document.documentElement.scrollWidth <= window.innerWidth")).isTrue();
+        driver.findElement(By.cssSelector("a[href='/match/" + tennis.getId() + "']")).sendKeys(Keys.ENTER);
+        wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("[aria-label='Score 3 – 0']")));
+        assertThat(driver.findElements(By.cssSelector(".match-set-results li"))).hasSize(3);
+        saveOperationsScreenshot(driver, "tennis-public-mobile");
+    }
+
+    private Match createOperationsMatch(String competitionName, String home, String away, Integer bestOfSets) {
+        var competition = competitions.findAll().stream().filter(item -> competitionName.equals(item.getName())).findFirst().orElseThrow();
+        var match = new Match(home, away, LocalDateTime.now().plusDays(1), 2.0, null, 2.0, "SCHEDULED");
+        match.setCompetition(competition);
+        match.setHomeTeamRef(teams.findAll().stream().filter(item -> home.equals(item.getName())).findFirst().orElseThrow());
+        match.setAwayTeamRef(teams.findAll().stream().filter(item -> away.equals(item.getName())).findFirst().orElseThrow());
+        match.setBestOfSets(bestOfSets);
+        return matchRepository.save(match);
+    }
+
+    private void changeOperationsStatus(ChromeDriver driver, WebDriverWait wait, String status) {
+        new org.openqa.selenium.support.ui.Select(wait.until(ExpectedConditions.elementToBeClickable(By.id("next-match-status")))).selectByValue(status);
+        driver.findElement(By.xpath("//button[normalize-space()='Update status']")).sendKeys(Keys.ENTER);
+        wait.until(ExpectedConditions.or(
+                ExpectedConditions.visibilityOfElementLocated(By.cssSelector("[role='alert']")),
+                ExpectedConditions.textToBePresentInElementLocated(By.cssSelector("[role='status']"), "Match status updated.")));
+        wait.until(ExpectedConditions.invisibilityOfElementLocated(By.xpath("//button[normalize-space()='Updating…']")));
+    }
+
+    private void setOperationsInput(ChromeDriver driver, String id, String value) {
+        var input = new WebDriverWait(driver, Duration.ofSeconds(60)).until(ExpectedConditions.elementToBeClickable(By.id(id)));
+        input.sendKeys(Keys.chord(Keys.CONTROL, "a"), value);
+    }
+
+    private void saveOperationsScore(ChromeDriver driver, WebDriverWait wait) {
+        driver.findElement(By.xpath("//button[normalize-space()='Save score']")).sendKeys(Keys.ENTER);
+        wait.until(ExpectedConditions.textToBePresentInElementLocated(By.cssSelector("[role='status']"), "Score saved."));
+        wait.until(ExpectedConditions.elementToBeClickable(By.xpath("//button[normalize-space()='Save score']")));
+    }
+
+    private void saveOperationsScreenshot(ChromeDriver driver, String name) throws Exception {
+        var directory = Path.of("target", "operations-screenshots");
+        Files.createDirectories(directory);
+        Files.write(directory.resolve(name + ".png"), driver.getScreenshotAs(org.openqa.selenium.OutputType.BYTES));
+    }
+
+    @Test
     void administratorCanCreateEditAndDeleteMatch(ChromeDriver driver) {
         var wait = openAdminTab(driver, "Matches");
         openNewAdminRecord(wait);

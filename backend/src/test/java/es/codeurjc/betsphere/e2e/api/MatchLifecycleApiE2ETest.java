@@ -28,6 +28,71 @@ class MatchLifecycleApiE2ETest {
     @LocalServerPort
     private int port;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private es.codeurjc.betsphere.repository.UserRepository users;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
+
+    private Map<String, Object> administrativeDetail(String token, int id) {
+        return given().port(port).auth().oauth2(token).get("/api/v1/matches/{id}", id).then()
+                .statusCode(200).extract().as(new io.restassured.common.mapper.TypeRef<Map<String, Object>>() {});
+    }
+
+    @Test
+    void lastModificationUsesTheAuthenticatedAuthorAndSurvivesRejectedOrRepeatedChanges() {
+        String admin = token("admin@betsphere.com", "admin123");
+        var second = users.save(new es.codeurjc.betsphere.model.User("second_admin", "second-admin@betsphere.test",
+                passwordEncoder.encode("admin123"), List.of("ROLE_ADMIN"), java.time.LocalDate.of(1990, 1, 1)));
+        int id = createMatch(admin, "La Liga", Map.of());
+        try {
+            var created = administrativeDetail(admin, id);
+            org.assertj.core.api.Assertions.assertThat(created.get("lastModifiedBy")).isEqualTo("admin");
+            String createdAt = (String) created.get("lastModifiedAt");
+            org.assertj.core.api.Assertions.assertThat(createdAt).isNotNull();
+            put(admin, id, "score", Map.of("score", Map.of("homeTotal", 1, "awayTotal", 0))).statusCode(422);
+            org.assertj.core.api.Assertions.assertThat(administrativeDetail(admin, id).get("lastModifiedAt")).isEqualTo(createdAt);
+            String otherAdmin = token(second.getEmail(), "admin123");
+            put(otherAdmin, id, "status", Map.of("gameStatus", "PLAYING", "lastModifiedBy", "Impostor",
+                    "lastModifiedById", 999, "lastModifiedAt", "1900-01-01T00:00:00")).statusCode(200);
+            var started = administrativeDetail(admin, id);
+            org.assertj.core.api.Assertions.assertThat(started.get("lastModifiedBy")).isEqualTo("second_admin");
+            org.assertj.core.api.Assertions.assertThat(java.time.LocalDateTime.parse((String) started.get("lastModifiedAt")))
+                    .isAfterOrEqualTo(java.time.LocalDateTime.parse(createdAt));
+            put(admin, id, "score", Map.of("score", Map.of("homeTotal", 2, "awayTotal", 1))).statusCode(200);
+            var scored = administrativeDetail(admin, id);
+            org.assertj.core.api.Assertions.assertThat(scored.get("lastModifiedBy")).isEqualTo("admin");
+            put(otherAdmin, id, "score", Map.of("score", Map.of("homeTotal", 2, "awayTotal", 1))).statusCode(200);
+            org.assertj.core.api.Assertions.assertThat(administrativeDetail(admin, id)).isEqualTo(scored);
+            put(admin, id, "status", Map.of("gameStatus", "FINISHED")).statusCode(200);
+            var closed = administrativeDetail(admin, id);
+            put(otherAdmin, id, "status", Map.of("gameStatus", "FINISHED")).statusCode(200);
+            put(otherAdmin, id, "status", Map.of("gameStatus", "PLAYING")).statusCode(422);
+            org.assertj.core.api.Assertions.assertThat(administrativeDetail(admin, id)).isEqualTo(closed);
+            var payload = given().port(port).queryParam("size", 10000).get("/api/v1/matches/").then()
+                    .extract().<Map<String, Object>>path("content.find { it.id == " + id + " }");
+            payload.put("homeOdds", 3.5);
+            payload.put("lastModifiedBy", "Impostor");
+            payload.put("lastModifiedAt", "1900-01-01T00:00:00");
+            withCsrf(port).auth().oauth2(otherAdmin).contentType(ContentType.JSON).body(payload)
+                    .put("/api/v1/matches/{id}", id).then().statusCode(200);
+            var edited = administrativeDetail(admin, id);
+            org.assertj.core.api.Assertions.assertThat(edited.get("lastModifiedBy")).isEqualTo("second_admin");
+            org.assertj.core.api.Assertions.assertThat(java.time.LocalDateTime.parse((String) edited.get("lastModifiedAt")))
+                    .isAfter(java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(5));
+            withCsrf(port).auth().oauth2(admin).contentType(ContentType.JSON).body(payload)
+                    .put("/api/v1/matches/{id}", id).then().statusCode(200);
+            org.assertj.core.api.Assertions.assertThat(administrativeDetail(admin, id)).isEqualTo(edited);
+            given().port(port).get("/api/v1/matches/{id}", id).then().statusCode(200)
+                    .body("lastModifiedBy", nullValue()).body("lastModifiedAt", nullValue());
+            given().port(port).auth().oauth2(token("user@betsphere.com", "user123"))
+                    .get("/api/v1/matches/{id}", id).then().statusCode(200)
+                    .body("lastModifiedBy", nullValue()).body("lastModifiedAt", nullValue());
+        } finally {
+            delete(admin, id);
+            users.deleteById(second.getId());
+        }
+    }
+
     @Test
     void administratorsCanConfigureASportAndCompetitionWithoutNamingRulesInCode() {
         String admin = token("admin@betsphere.com", "admin123");
@@ -141,6 +206,8 @@ class MatchLifecycleApiE2ETest {
             withCsrf(port).contentType(ContentType.JSON).body(Map.of("gameStatus", "PLAYING"))
                     .put("/api/v1/matches/{id}/status", id).then().statusCode(401);
             put(admin, id, "status", Map.of("gameStatus", "UNKNOWN")).statusCode(422);
+            put(admin, id, "score", Map.of("score", Map.of("homeTotal", 1, "awayTotal", 0)))
+                    .statusCode(422);
             put(admin, id, "status", Map.of()).statusCode(422);
             put(admin, id, "score", Map.of()).statusCode(422);
             put(admin, id, "score", Map.of("score", Map.of("homeTotal", -1, "awayTotal", 0)))

@@ -139,16 +139,16 @@ class MatchIntegrationTest {
     }
 
     @Test
-    void upcomingSearchExcludesPastScheduledAndFutureFinishedMatches() {
+    void scheduledSearchIncludesOverdueMatchesAndExcludesFinishedMatches() {
         matchRepository.deleteAll();
         var now = LocalDateTime.now();
-        matchRepository.save(new Match("Chelsea", "Liverpool", now.minusDays(1), 2.0, 3.0, 4.0, "SCHEDULED"));
+        var overdue = matchRepository.save(new Match("Chelsea", "Liverpool", now.minusDays(1), 2.0, 3.0, 4.0, "SCHEDULED"));
         var upcoming = matchRepository.save(new Match("Arsenal", "Chelsea", now.plusDays(1), 2.0, 3.0, 4.0, "SCHEDULED"));
         matchRepository.save(new Match("Chelsea", "Everton", now.plusDays(2), 2.0, 3.0, 4.0, "FINISHED"));
 
         var page = matchService.searchMatches("Chelsea", "SCHEDULED", PageRequest.of(0, 10, Sort.by("id")));
 
-        assertEquals(List.of(upcoming.getId()), page.map(Match::getId).getContent());
-        assertEquals(1, page.getTotalElements());
+        assertEquals(List.of(overdue.getId(), upcoming.getId()), page.map(Match::getId).getContent());
+        assertEquals(2, page.getTotalElements());
     }
 }

@@ -4,6 +4,7 @@ import type { MatchDTO } from "../dtos/MatchDTO";
 import { formatDateTime } from "../services/format-date";
 import { formatOdds } from "../services/format-odds";
 import LoadMore from "./LoadMore";
+import { scoreSummary } from "../services/match-lifecycle";
 
 const statuses = ["All", "Upcoming", "Finished"] as const;
 const PAGE_SIZE = 10;
@@ -25,7 +26,6 @@ export default function FixtureExplorer({
   const [localFilter, setLocalFilter] = useState(initialFilter);
   const [localQuery, setLocalQuery] = useState("");
   const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
-  const [openedAt] = useState(Date.now);
   const filter = remoteSearch?.filter ?? localFilter;
   const query = remoteSearch?.query ?? localQuery;
   const changeFilters = remoteSearch?.onChange ?? ((text, status) => {
@@ -36,7 +36,7 @@ export default function FixtureExplorer({
   const search = query.trim().toLowerCase();
   const filteredMatches = remoteSearch ? matches : matches.filter((match) => {
     const finished = match.gameStatus === "FINISHED";
-    const upcoming = match.gameStatus === "SCHEDULED" && new Date(match.matchDate).getTime() >= openedAt;
+    const upcoming = match.gameStatus === "SCHEDULED";
     return (filter === "All" || (filter === "Upcoming" ? upcoming : finished))
       && `${match.homeTeam} ${match.awayTeam}`.toLowerCase().includes(search);
   });
@@ -69,6 +69,7 @@ export default function FixtureExplorer({
               <span className="programme-meta">
                 <time dateTime={match.matchDate}>{formatDateTime(match.matchDate)}</time>
                 <span className="match-status">{match.gameStatus.replaceAll("_", " ")}</span>
+                {match.score && <strong aria-label="Score">{scoreSummary(match.score)}</strong>}
               </span>
               <span className="programme-teams">
                 <span>{match.homeTeamLogoUrl && <img src={match.homeTeamLogoUrl} alt="" />}{match.homeTeam}</span>

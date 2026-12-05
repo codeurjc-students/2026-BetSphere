@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useFetcher } from "react-router";
+import { Link, useFetcher } from "react-router";
 import type { Route } from "./+types/admin";
 import { requireAdmin } from "../services/auth-guards";
 import { getSportOptions, getSportsPage } from "../services/sport-service";
@@ -57,14 +57,15 @@ const entityNames: Record<Entity, string> = { users: "Users", sports: "Sports", 
 
 const fieldMap: Record<Entity, Field[]> = {
   users: [],
-  sports: [{ name: "name", label: "Name" }, { name: "image", label: "Image", type: "file" }],
-  competitions: [{ name: "name", label: "Name" }, { name: "country", label: "Country" }, { name: "sportId", label: "Sport", type: "select" }, { name: "image", label: "Image", type: "file" }],
+  sports: [{ name: "name", label: "Name" }, { name: "scoreRule", label: "Score format", type: "select", options: [{ value: "FOOTBALL", label: "Football · goals" }, { value: "BASKETBALL", label: "Basketball · points" }, { value: "TENNIS", label: "Tennis · sets" }] }, { name: "image", label: "Image", type: "file" }],
+  competitions: [{ name: "name", label: "Name" }, { name: "country", label: "Country" }, { name: "sportId", label: "Sport", type: "select" }, { name: "defaultBestOfSets", label: "Default tennis format (tennis only)", type: "select", options: [{ value: "3", label: "Best of 3 sets" }, { value: "5", label: "Best of 5 sets" }] }, { name: "image", label: "Image", type: "file" }],
   teams: [{ name: "name", label: "Name" }, { name: "country", label: "Country" }, { name: "image", label: "Image", type: "file" }, { name: "competitionId", label: "Competition", type: "select" }],
   matches: [
     { name: "homeTeamId", label: "Home team", type: "select" }, { name: "awayTeamId", label: "Away team", type: "select" },
     { name: "competitionId", label: "Competition", type: "select" }, { name: "matchDate", label: "Date and time", type: "datetime-local" },
     { name: "homeOdds", label: "Home odds", type: "number" }, { name: "drawOdds", label: "Draw odds", type: "number" },
     { name: "awayOdds", label: "Away odds", type: "number" },
+    { name: "bestOfSets", label: "Tennis format override (optional)", type: "select", options: [{ value: "3", label: "Best of 3 sets" }, { value: "5", label: "Best of 5 sets" }] },
     { name: "gameStatus", label: "Status", type: "select", options: [{ value: "SCHEDULED", label: "Scheduled" }, { value: "PLAYING", label: "Live" }, { value: "FINISHED", label: "Finished" }] },
   ],
 };
@@ -124,7 +125,7 @@ export default function AdminPage({ loaderData }: Route.ComponentProps) {
 
   useEffect(() => {
     if (!notice && !formError && !deleteError) return;
-    const timeout = window.setTimeout(() => { setNotice(null); setFormError(""); setDeleteError(""); }, 4500);
+    const timeout = window.setTimeout(() => { setNotice(null); setFormError(""); setDeleteError(""); }, 5000);
     return () => window.clearTimeout(timeout);
   }, [notice, formError, deleteError]);
 
@@ -191,7 +192,7 @@ export default function AdminPage({ loaderData }: Route.ComponentProps) {
   const visibleRows = rows.filter((item) => describe(item).join(" ").toLowerCase().includes(search));
 
   return <main className="container-xl arena-page admin-workspace">
-    <header className="arena-hero admin-hero"><h1 className="page-title">Admin Panel</h1></header>
+    <header className="arena-hero admin-hero"><h1 className="page-title">Admin Panel</h1><Link className="btn btn-outline-light mt-3" to="/admin/matches">Match operations →</Link></header>
 
     <div className="admin-tabs d-flex flex-wrap gap-2 mt-4" role="tablist" aria-label="Entities">
       {(Object.keys(entityNames) as Entity[]).map((entity) => <button key={entity} type="button" role="tab" aria-selected={active === entity} className={`btn ${active === entity ? "btn-brand" : "btn-outline-light"}`} onClick={() => { setActive(entity); setRecordQuery(""); setEditing(null); setForm({}); setFormOpen(false); setPendingDelete(null); setFormError(""); setDeleteError(""); setNotice(null); }}>{entityNames[entity]} <span className="admin-count">{latestPage(entity)?.totalElements ?? 0}</span></button>)}
@@ -210,7 +211,7 @@ export default function AdminPage({ loaderData }: Route.ComponentProps) {
         <input type="search" placeholder="Search loaded records" value={recordQuery}
           onChange={(event) => setRecordQuery(event.target.value)} />
       </label>
-      {visibleRows.length === 0 ? <p className="muted mt-4 mb-0">{search ? "No loaded records match this search." : "No records found yet."}</p> : <><div className="table-responsive mt-3"><table className="table align-middle"><thead><tr><th>ID</th><th>{active === "users" ? "User" : "Name / match"}</th><th>{active === "users" ? "Email" : "Details"}</th>{active === "users" && <th>Role</th>}{active !== "users" && <th className="text-end">Actions</th>}</tr></thead><tbody>{visibleRows.map((item) => { const [name, details] = describe(item); const userRow = active === "users" ? item as UserDTO : null; return <tr key={(item as { id: number }).id}><td>{(item as { id: number }).id}</td><td className="fw-semibold">{name}</td><td className="muted">{details}</td>{userRow ? <td><span className="admin-role">{userRow.roles.join(", ") || "No role"}</span></td> : <td className="text-end text-nowrap"><button type="button" className="btn btn-sm btn-outline-light me-2" onClick={() => startEdit(item)}>Edit</button><button type="button" className="btn btn-sm btn-outline-danger" onClick={() => setPendingDelete(item)}>Delete</button></td>}</tr>; })}</tbody></table></div></>}
+      {visibleRows.length === 0 ? <p className="muted mt-4 mb-0">{search ? "No loaded records match this search." : "No records found yet."}</p> : <><div className="table-responsive mt-3"><table className="table align-middle"><thead><tr><th>ID</th><th>{active === "users" ? "User" : "Name / match"}</th><th>{active === "users" ? "Email" : "Details"}</th>{active === "users" && <th>Role</th>}{active !== "users" && <th className="text-end">Actions</th>}</tr></thead><tbody>{visibleRows.map((item) => { const [name, details] = describe(item); const userRow = active === "users" ? item as UserDTO : null; return <tr key={(item as { id: number }).id}><td>{(item as { id: number }).id}</td><td className="fw-semibold">{name}</td><td className="muted">{details}</td>{userRow ? <td><span className="admin-role">{userRow.roles.join(", ") || "No role"}</span></td> : <td className="text-end text-nowrap">{active === "matches" && <Link className="btn btn-sm btn-outline-light me-2" to={`/admin/matches/${(item as MatchDTO).id}`}>Manage</Link>}<button type="button" className="btn btn-sm btn-outline-light me-2" onClick={() => startEdit(item)}>Edit</button><button type="button" className="btn btn-sm btn-outline-danger" onClick={() => setPendingDelete(item)}>Delete</button></td>}</tr>; })}</tbody></table></div></>}
       {activePage && !activePage.last && <LoadMore loading={fetcher.state !== "idle"} onClick={() => fetcher.load(`/admin?entity=${active}&page=${activePage.number + 1}&size=${PAGE_SIZE}`)} />}
     </section>
 
@@ -219,7 +220,7 @@ export default function AdminPage({ loaderData }: Route.ComponentProps) {
       {formError && <div className="alert alert-danger mb-3" role="alert">{formError}</div>}
       <fetcher.Form method="post" encType="multipart/form-data"><input type="hidden" name="entity" value={active} /><input type="hidden" name="intent" value={editing ? "edit" : "create"} />{editing && <input type="hidden" name="id" value={(editing as { id: number }).id} />}<div className="row g-3">{fields.map((field) => {
         const options = field.options ?? optionsFor(field.name);
-        const required = field.name !== "image" && field.name !== "homeOdds" && field.name !== "drawOdds" && field.name !== "awayOdds";
+        const required = !["image", "homeOdds", "drawOdds", "awayOdds", "scoreRule", "defaultBestOfSets", "bestOfSets"].includes(field.name);
         return <div className="col-md-6" key={field.name}><label className="form-label" htmlFor={`admin-${field.name}`}>{field.label}</label>{field.type === "select" ? <select id={`admin-${field.name}`} name={field.name} className="form-select" required={required} defaultValue={form[field.name] ?? ""}><option value="">Select…</option>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select> : field.type === "file" ? <input id={`admin-${field.name}`} name="image" className="form-control" type="file" accept="image/jpeg,image/png,image/webp,image/gif" /> : <input id={`admin-${field.name}`} name={field.name} className="form-control" type={field.type ?? "text"} required={required} step={field.type === "number" ? "any" : undefined} defaultValue={form[field.name] ?? ""} />}</div>;
       })}</div><div className="d-flex justify-content-end gap-2 mt-4"><button type="button" className="btn btn-outline-light" onClick={() => { setForm({}); setEditing(null); setFormOpen(false); setFormError(""); }}>Cancel</button><button type="submit" className="btn btn-brand" disabled={fetcher.state !== "idle"}>{fetcher.state !== "idle" ? "Saving…" : "Save"}</button></div></fetcher.Form>
     </section>}

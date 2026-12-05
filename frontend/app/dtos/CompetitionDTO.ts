@@ -10,6 +10,7 @@ export interface CompetitionDTO{
     sport: SportSummaryDTO;
     teams: TeamDTO[];
     matches: MatchDTO[];
+    defaultBestOfSets: number | null;
 }
 
 

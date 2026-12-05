@@ -8,6 +8,7 @@ import { optionalUser } from "../services/auth-guards";
 import { formatDateTime } from "../services/format-date";
 import { formatOdds } from "../services/format-odds";
 import { rememberMatch } from "../services/recent-matches";
+import MatchScore from "../components/MatchScore";
 
 const matchTools = {
   chat: { label: "Match chat", feature: "Match chat", symbol: "◌" },
@@ -109,12 +110,7 @@ export default function MatchPage({ loaderData }: Route.ComponentProps) {
             </Link>
           </Col>
           <Col xs={2}>
-            <strong
-              className="match-score-display"
-              aria-label="Versus"
-            >
-              VS
-            </strong>
+            <MatchScore score={match.score} />
           </Col>
           <Col xs={5}>
             <Link className="match-team-link" to={`/team/${match.awayTeam.id}`}>
@@ -124,6 +120,8 @@ export default function MatchPage({ loaderData }: Route.ComponentProps) {
           </Col>
         </Row>
       </section>
+
+      {user?.roles.includes("ROLE_ADMIN") && <Link className="btn btn-outline-light mb-4" to={`/admin/matches/${match.id}`}>Manage match</Link>}
 
       <Row className="g-4 match-dashboard">
         <Col lg={8}>

@@ -33,7 +33,7 @@ Las funcionalidades disponibles desde la interfaz se presentan con sus capturas 
 | Usuario registrado | Consulta de partidos visitados recientemente. | Implementada | El historial muestra hasta cinco partidos visitados con la sesión iniciada y permite volver a sus fichas. Se guardan por usuario en ese navegador, sin sincronización entre dispositivos. |
 | Usuario administrador | Moderación del chat en directo. | Pendiente | No hay chat operativo ni controles para eliminar mensajes. |
 | Usuario administrador | Bloqueo, desbloqueo y baneo de usuarios. | Pendiente | El panel solo permite consultar usuarios; no implementa estos controles de moderación. |
-| Usuario administrador | Inicio/cierre de eventos y actualización de marcadores. | Parcial | La edición de un partido permite cambiar manualmente su estado entre programado, en directo y finalizado. No hay un flujo específico de inicio/cierre ni campos de marcador o seguimiento en tiempo real. |
+| Usuario administrador | Inicio/cierre de eventos y actualización de marcadores. | Implementada | El administrador dispone de Match operations, con búsqueda y filtro de partidos y una ficha para iniciar, aplazar, cancelar o finalizar eventos y actualizar marcadores. Fútbol y baloncesto usan totales; tenis usa sets y formato al mejor de tres o cinco. La ficha pública y el calendario muestran el marcador guardado. Se identifica al último administrador que modificó el partido y la fecha del cambio, sin almacenar un historial. La gestión es manual; la sincronización automática con proveedores externos sigue pendiente. |
 
 ## Funcionalidad avanzada
 

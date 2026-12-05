@@ -28,6 +28,19 @@ it("lists finished matches only in the full schedule", () => {
   expect(screen.getByRole("link", { name: /Valencia vs Sevilla/ })).toBeInTheDocument();
 });
 
+it("keeps overdue scheduled fixtures in Upcoming", () => {
+  render(<MemoryRouter><CompetitionPage loaderData={{
+    id: 1, name: "La Liga", country: "Spain", iconUrl: null,
+    sport: { id: 1, name: "Football", iconUrl: null, scoreRule: "FOOTBALL" },
+    defaultBestOfSets: null, teams: [], matches: [{
+      id: 99, homeTeam: "Overdue Home", awayTeam: "Overdue Away", matchDate: "2020-01-01T18:00:00",
+      homeOdds: null, awayOdds: null, drawOdds: null, gameStatus: "SCHEDULED", homeTeamId: null,
+      awayTeamId: null, competitionId: 1, score: null, scoreRule: "FOOTBALL", bestOfSets: null, finishedAt: null,
+    }],
+  }} /></MemoryRouter>);
+  expect(screen.getByRole("link", { name: "Overdue Home vs Overdue Away" })).toBeInTheDocument();
+});
+
 it("shows competition fixtures ten at a time and restarts pagination when filters change", () => {
   const matches: MatchDTO[] = Array.from({ length: 23 }, (_, index) => ({
     id: index + 1,

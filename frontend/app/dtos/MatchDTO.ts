@@ -1,3 +1,5 @@
+import type { MatchScoreDTO, ScoreRule } from "./MatchScoreDTO";
+
 export interface MatchDTO {
     id: number;
     homeTeam: string;
@@ -12,4 +14,8 @@ export interface MatchDTO {
     competitionId: number | null;
     homeTeamLogoUrl?: string | null;
     awayTeamLogoUrl?: string | null;
+    score: MatchScoreDTO | null;
+    scoreRule: ScoreRule | null;
+    bestOfSets: number | null;
+    finishedAt: string | null;
 }
