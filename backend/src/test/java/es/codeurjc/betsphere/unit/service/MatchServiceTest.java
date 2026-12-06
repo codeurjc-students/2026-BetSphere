@@ -36,6 +36,7 @@ import es.codeurjc.betsphere.model.Competition;
 import es.codeurjc.betsphere.model.ScoreRule;
 import es.codeurjc.betsphere.model.Sport;
 import es.codeurjc.betsphere.repository.MatchRepository;
+import es.codeurjc.betsphere.repository.ExternalMatchReferenceRepository;
 
 // Say to JUnit that we are going to isolate this with Mockito, without Spring
 @ExtendWith(MockitoExtension.class)
@@ -43,6 +44,9 @@ public class MatchServiceTest {
     
     @Mock //we create a fake repository with Mock
     private MatchRepository matchRepository;
+
+    @Mock
+    private ExternalMatchReferenceRepository externalReferences;
 
     @Spy
     private Clock clock = Clock.fixed(Instant.parse("2026-12-05T12:00:00Z"), ZoneOffset.UTC);

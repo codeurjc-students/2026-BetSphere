@@ -45,7 +45,7 @@ El navegador ejecuta una SPA de React que consume una API REST de Spring Boot. M
 
 ### Modelo del dominio
 
-El diagrama recoge las cinco entidades JPA persistentes. Los extremos indican cuántas instancias pueden participar en cada relación. Las referencias JPA aparecen como asociaciones y los demás campos como atributos.
+El diagrama recoge las cinco entidades JPA del catálogo y las cuentas. Las entidades de vinculación con proveedores se describen a continuación. Los extremos indican cuántas instancias pueden participar en cada relación. Las referencias JPA aparecen como asociaciones y los demás campos como atributos.
 
 ```mermaid
 classDiagram
@@ -102,6 +102,139 @@ Match "0..*" --> "0..1" Team : visitante
 ```
 
 Cada competición requiere un deporte. Las inscripciones de equipos se guardan en una tabla de unión. Un partido puede conservar los nombres de los participantes aunque las referencias a equipos sean nulas. Las asociaciones local y visitante corresponden a `homeTeamRef` y `awayTeamRef`, respectivamente. Los roles de usuario se guardan como una colección de cadenas y la contraseña se almacena codificada. Los campos de imagen guardan URLs y los binarios se guardan en MinIO. El historial de partidos visitados se guarda en el navegador y carece de entidad JPA.
+
+#### Vínculos con proveedores externos (P4-03, en desarrollo)
+
+Las referencias externas se guardan en entidades separadas del catálogo local. Vincular un recurso conserva su nombre, imagen, estadísticas y relaciones existentes. `SportsDataProvider` identifica la fuente y por ahora contiene `FOOTBALL_DATA`.
+
+| Entidad | Datos de la correspondencia | Restricciones de identidad |
+| --- | --- | --- |
+| `ExternalTeamReference` | Proveedor, ID externo y equipo local. | Un ID externo solo apunta a un equipo por proveedor. Un equipo local solo tiene un ID por proveedor. La identidad del equipo es independiente de la temporada. |
+| `ExternalCompetitionReference` | Proveedor, código de competición y competición local. | Un código externo solo apunta a una competición por proveedor. Cada competición local tiene como máximo una referencia externa, mediante una relación `OneToOne`. |
+| `ExternalMatchReference` | Proveedor, ID numérico externo y partido local. | Un ID externo solo apunta a un partido por proveedor. Cada partido local tiene como máximo una referencia externa, mediante una relación `OneToOne`. |
+
+Por ejemplo, `FOOTBALL_DATA / PD` puede vincularse una vez a La Liga de BetSphere. La temporada se selecciona como parámetro al solicitar una importación; no forma parte de la referencia ni requiere crear un nuevo vínculo. El panel incluye Calendar imports (`/admin/imports`): permite conectar una competición de fútbol, indicar el año inicial de la temporada, ejecutar la importación y confirmar equipos pendientes. Elegir la competición o modificar la temporada no consulta al proveedor: la petición externa solo se hace al pulsar Import calendar. Los usuarios consultan los datos guardados en MySQL a través de la API propia.
+
+Los IDs de equipo admiten hasta 1000 caracteres ASCII visibles, sin espacios internos. La columna usa `ascii_bin` para comparar el valor completo de forma sensible a mayúsculas y mantener el índice único dentro del límite de MySQL. Los códigos de competición admiten hasta 100 caracteres ASCII visibles y se normalizan a mayúsculas: `pd` y `PD` representan el mismo vínculo. Su columna usa el mapeo JPA habitual, sin una definición SQL específica. Los constructores eliminan espacios exteriores y rechazan valores vacíos o no válidos.
+
+El ID externo del partido se guarda como `Long` positivo. La referencia no copia la fecha ni los participantes: apunta al mismo `Match` aunque se cambie su hora de inicio. El futuro importador deberá buscar primero por proveedor e ID externo y actualizar ese partido si ya existe; la referencia y sus restricciones, por sí solas, no ejecutan la importación ni actualizan el calendario.
+
+Las tres referencias tienen un repositorio Spring Data para buscar el vínculo desde la identidad externa o desde el recurso local. La asociación con el recurso local es obligatoria y no propaga su eliminación. El cliente HTTP, el servicio de importación y sus endpoints administrativos se describen a continuación. Sus controles de interfaz siguen pendientes.
+
+El borrado del catálogo limpia las referencias externas explícitamente desde el servicio, dentro de la misma transacción. Los repositorios eliminan únicamente los vínculos del ID local indicado antes de borrar su entidad. Para partidos, `deleteByMatchId` es un borrado derivado de Spring Data: elimina las referencias como entidades, de modo que Hibernate también las marque como eliminadas si ya estaban cargadas en la transacción. Así no quedan objetos gestionados apuntando al partido que se acaba de borrar. Los repositorios de referencias de equipos y competiciones mantienen sus consultas `@Modifying`. No se configura un borrado en cascada entre recursos del catálogo.
+
+| Recurso que se borra | Condición y limpieza |
+| --- | --- |
+| Partido | `MatchService` comprueba su existencia, elimina sus referencias externas y borra el partido. Conserva los equipos, la competición y sus vínculos. |
+| Equipo | `TeamService` rechaza el borrado si participa en partidos, antes de tocar su referencia. Si se permite, elimina sus referencias, retira las inscripciones en competiciones y borra el equipo. Las competiciones permanecen. |
+| Competición | `CompetitionService` rechaza el borrado si contiene equipos o partidos, conservando su referencia y sus relaciones. Solo si no tiene ninguno se elimina el vínculo externo y después la competición. |
+
+Si una escritura posterior falla, la transacción revierte también la limpieza de referencias. Borrar localmente no elimina datos del proveedor ni crea una exclusión de futuras importaciones: un recurso eliminado podría crearse de nuevo al importar otra vez su calendario.
+
+`ExternalTeamService` resuelve los participantes para una competición previamente vinculada al mismo proveedor. Para Football-Data exige una competición de fútbol. Recibe un `ExternalTeamData` con ID externo, nombre, nombre corto opcional y país. No descarga escudos ni modifica datos de un equipo local existente.
+
+Los tipos de datos internos están en archivos independientes dentro de `model/importing`, sin anotaciones JPA ni HTTP. El servicio contiene las operaciones y sus métodos auxiliares; no declara tipos anidados.
+
+| Tipo interno | Responsabilidad |
+| --- | --- |
+| `ExternalTeamData` | Entrada de datos del proveedor al servicio, con su validación de construcción. |
+| `TeamResolutionResult` | Resultado interno con el estado, el equipo resuelto o los candidatos. Puede contener entidades del dominio. |
+| `TeamResolutionStatus` | Estados `LINKED`, `CREATED` y `REVIEW_REQUIRED`. |
+| `ExternalMatchData` | Entrada de partido para la importación: identidad, competición, temporada, instante de inicio, estado, participantes y marcador opcional. |
+| `ExternalMatchStatus` | Estado externo normalizado; conserva los casos `SUSPENDED` y `AWARDED` sin tratarlos automáticamente como partidos finalizados. |
+
+| Situación | Resultado del servicio | Efectos |
+| --- | --- | --- |
+| El ID externo ya tiene vínculo. | `LINKED` | Reutiliza el equipo y lo asocia a la competición si falta, aunque el proveedor haya cambiado su nombre o país. |
+| No hay vínculo, pero existen candidatos por nombre o nombre corto. | `REVIEW_REQUIRED` | Devuelve los candidatos sin crear equipos, referencias ni inscripciones. Incluso un único candidato requiere confirmación. |
+| No hay vínculo ni candidatos. | `CREATED` | Crea el equipo, guarda su referencia y lo asocia a la competición. |
+
+La búsqueda de candidatos compara nombres normalizados sin distinguir mayúsculas o tildes y omite abreviaturas de club como FC y CF. Usa el catálogo completo para el piloto, de tamaño reducido. Es una búsqueda por las variantes de nombre recibidas, no una identificación semántica: alias completamente distintos requieren vinculación manual previa. Las normalizaciones solo sirven para proponer candidatos; no cambian los nombres guardados.
+
+`linkExistingTeam` permite confirmar un equipo local por su ID, incluso con un nombre distinto. Repetir el mismo vínculo no crea otra referencia ni otra inscripción. Se rechaza reasignar un ID externo a otro equipo o asignar un segundo ID del mismo proveedor al mismo equipo. Las escrituras son transaccionales y las restricciones únicas permanecen como protección ante conflictos concurrentes; el futuro importador deberá gestionar esos errores sin tratarlos como una importación correcta.
+
+`TeamResolutionResult` es un resultado interno del servicio. `REVIEW_REQUIRED` todavía no se guarda en una bandeja persistente. `CalendarImportRestController` exige acceso de administrador mediante la regla de seguridad existente y convierte los resultados con `CalendarImportRestMapper` a DTO de `dto/importing`, sin serializar las entidades JPA directamente. Las tres entidades de referencia no requieren tres controladores CRUD: las operaciones se agrupan en configurar vínculos, importar calendarios y resolver participantes. Las dependencias siguen la estructura por capas: los controladores llaman a servicios, los servicios coordinan repositorios y modelos, y los repositorios persisten las entidades. Los modelos internos no dependen de controladores o servicios.
+
+#### Cliente de Football-Data.org
+
+| Ubicación | Responsabilidad |
+| --- | --- |
+| `config/FootballDataConfig` | Construye un único cliente HTTP con la URL oficial, cinco segundos de conexión y quince de lectura, configurables en `application.properties`. No hace peticiones al arrancar. |
+| `client/footballdata/FootballDataClient` | Consulta el calendario con `fetchCalendar(code, season)`, añade la credencial privada y transforma los errores HTTP o de conexión en mensajes controlados. |
+| `client/footballdata/dto` | Records independientes que representan exclusivamente el JSON del proveedor. Ignoran campos que esta integración no consume. |
+| `client/footballdata/FootballDataMapper` | Traduce esos DTO a `ExternalMatchData` y `ExternalTeamData`, sin consultar repositorios ni guardar entidades. |
+| `model/importing` | Contratos internos de entrada y resultado. No dependen del cliente ni de los DTO del proveedor. |
+
+El cliente usa `RestClient`, disponible en las dependencias actuales de Spring, para `GET /v4/competitions/{code}/matches?season={year}`. Valida el código y un año de inicio de cuatro cifras antes de enviar la petición. La [documentación del proveedor](https://docs.football-data.org/general/v4/competition.html#_matches) describe el recurso y el filtro de temporada. Los equipos se entregan al servicio con su ID numérico convertido a cadena; no se deduce su país a partir del país de la competición. La fecha se conserva como `Instant` en UTC y los marcadores desconocidos permanecen nulos.
+
+`TIMED` y `SCHEDULED` se traducen a `SCHEDULED`; `IN_PLAY` y `PAUSED`, a `PLAYING`. Los demás estados conocidos conservan su significado. La decisión de cómo importar `SUSPENDED` y `AWARDED` pertenece al futuro servicio de importación, que deberá respetar las reglas del dominio. Un estado desconocido, un participante sin identificar, una temporada distinta o IDs de partido duplicados hacen que se rechace la respuesta completa. Un calendario vacío es válido. Una fecha desconocida se conserva nula y deberá resolverse al importar; el cliente no inventa horas ni resultados.
+
+La variable privada `FOOTBALL_DATA_TOKEN` se carga desde el `.env` de la raíz del proyecto (también al arrancar desde `backend`) o desde el entorno del proceso. Un `.env` del directorio de arranque tiene prioridad sobre el del directorio padre. Compose la pasa explícitamente al contenedor de la aplicación y se envía en `X-Auth-Token`. Su entrada está vacía en `backend/.env.template`. Sin token, la aplicación puede arrancar, pero `fetchCalendar` falla antes de enviar una petición. La integración no registra la credencial ni propaga cuerpos de error del proveedor. Distingue HTTP 401, 403, 404 y 429 de los demás errores; no realiza reintentos automáticos ni consulta periódica en este bloque. Tampoco guarda el calendario ni expone endpoints REST.
+
+#### Importación manual de calendario
+
+`CalendarImportRestController` llama a `CalendarImportService.importCalendar(competitionId, season, author)`. Obtiene `author` desde el principal autenticado mediante `UserService`, como ya ocurre en las operaciones de partidos; nunca del JSON enviado por el usuario. La regla de Spring Security para `/api/v1/admin/**` exige administrador y mantiene CSRF en las escrituras. El servicio exige una cuenta identificada y una competición de fútbol vinculada a Football-Data antes de contactar con el proveedor.
+
+| Clase o tipo | Responsabilidad |
+| --- | --- |
+| `CalendarImportService` | Recupera el vínculo, consulta el calendario y llama a la fase de persistencia. Usa `NOT_SUPPORTED` para no mantener una transacción de BD durante la petición HTTP. |
+| `CalendarImportWriter` | Procesa el calendario dentro de una transacción. Es un bean separado para que Spring aplique la transacción al llamarlo desde el servicio. Coordina `ExternalTeamService`, `MatchService` y los repositorios. |
+| `CalendarImportResult` | Resumen interno: competición, temporada, creados, actualizados, sin cambios y partidos pendientes. No contiene entidades JPA. |
+| `CalendarImportIssue` | ID externo del encuentro pendiente, motivo y participantes que necesitan revisión. |
+| `TeamImportReview` | ID externo y nombre del equipo recibido, junto con los IDs locales candidatos. |
+| `CalendarImportIssueReason` | Motivos de revisión: equipos sin resolver, fecha desconocida, marcador incompleto, estado no soportado, conflicto de identidad o partido protegido. |
+
+Antes de escribir, se bloquea el vínculo de la competición con `findByCompetitionIdForUpdate` y se comprueba que sigue siendo el que existía antes de la llamada HTTP. Esto serializa importaciones de la misma competición. Se valida el calendario completo para rechazar IDs duplicados, otra competición o temporada y datos inconsistentes antes de resolver participantes. Las restricciones únicas protegen también los conflictos entre importaciones de distintas competiciones; un fallo inesperado aborta la transacción, sin devolver un resumen de éxito.
+
+Por cada encuentro, se comprueban fecha y estado, se resuelven los participantes y se busca el ID local por proveedor e ID externo. La consulta de identidad solo obtiene el ID; el partido existente se carga después con bloqueo para no preparar una actualización con datos anteriores a un cambio manual concurrente. Se reutilizan `MatchService.create` y `MatchService.update` para conservar las validaciones del dominio y la última autoría.
+
+| Caso | Comportamiento |
+| --- | --- |
+| Partido nuevo, equipos resueltos y datos completos. | Se crea junto con su referencia externa. Las cuotas quedan nulas. Un encuentro en directo o finalizado requiere ambos marcadores; no se inventa un 0–0. |
+| Partido ya importado, con identidad, fecha, estado y marcador coincidentes. | Se cuenta como sin cambios y se conserva la autoría. |
+| Nueva fecha de un partido programado o aplazado, sin marcador ni otros conflictos. | Se actualiza el mismo ID local, conservando las cuotas y registrando al administrador que importa. |
+| Cambio de participantes o competición respecto al encuentro vinculado. | Se devuelve `IDENTITY_CONFLICT`, sin sustituir sus relaciones. |
+| Cambio de estado o marcador de un encuentro existente, o nueva fecha de un encuentro protegido. | Se devuelve `PROTECTED_MATCH`. La importación de calendario no sustituye la operación manual ni la sincronización de #149. |
+| Equipo con candidatos, fecha desconocida, resultado incompleto, estado suspendido o adjudicado. | El encuentro queda pendiente con su motivo y, cuando corresponda, los candidatos. No se crea el partido. |
+
+Los equipos resueltos o creados de un partido pendiente pueden quedar preparados e inscritos en la competición para reutilizarlos al repetir la importación; no se vincula automáticamente ningún candidato. Los pendientes se devuelven como datos del resultado, sin bandeja persistente. La API permite confirmar el equipo local y volver a importar; la pantalla de revisión sigue pendiente.
+
+El proveedor entrega instantes UTC. El modelo actual guarda `Match.matchDate` como `LocalDateTime`, igual que el formulario manual; el importador adapta cada instante a `betsphere.import.match-zone`, cuyo valor inicial es `Europe/Madrid` y puede sobrescribirse con `BETSPHERE_MATCH_ZONE`. Por ejemplo, las 20:00 UTC del 4 de diciembre de 2026 se guardan como 21:00 en Madrid. Esto no migra el resto del catálogo ni convierte su contrato de fechas a instantes con zona.
+
+#### Operaciones REST de importación (versión 0.2 en desarrollo)
+
+El prefijo de estas rutas es `/api/v1/admin/imports/competitions`. Todas requieren un token de acceso de administrador. Las escrituras requieren además el token y la cookie CSRF obtenidos con `GET /api/v1/auth/csrf`, igual que el resto de escrituras de la aplicación.
+
+| Método y ruta relativa | Entrada JSON | Respuesta correcta |
+| --- | --- | --- |
+| `GET /{competitionId}/mapping` | Sin cuerpo. | `200`, con ID local, proveedor y código externo. `404` si falta el vínculo. |
+| `PUT /{competitionId}/mapping` | `{"provider":"FOOTBALL_DATA","competitionCode":"PD"}` | `201` y `Location` si crea el vínculo; `200` al repetir exactamente el mismo. |
+| `GET /{competitionId}/mapping/reset-preview` | Sin cuerpo. | `200`, con código actual, IDs de partidos importados, equipos desvinculables y token de confirmación. No modifica datos. |
+| `DELETE /{competitionId}/mapping` | `{"confirmationToken":"…","confirmedCode":"PD","detachTeamIds":[]}` | `204`, tras limpiar los partidos importados y quitar el vínculo. Una vista previa desactualizada produce `409`. |
+| `POST /{competitionId}/calendar` | `{"season":2026}` | `200`, con creados, actualizados, sin cambios y pendientes detallados. Un resultado puede contener pendientes sin ser un error de transporte. |
+| `PUT /{competitionId}/teams/{externalTeamId}` | `{"teamId":20}` | `200`, con el ID local confirmado y estado `LINKED`. No vuelve a consultar el calendario. |
+
+`CompetitionImportService` consulta y crea vínculos y coordina la confirmación de equipos con `ExternalTeamService`. Bloquea la competición antes de crear su referencia y comprueba deporte, proveedor y código. Los vínculos existentes no se reasignan: cambiar uno por otro, o usar un código ya vinculado a otra competición, produce `409`. La configuración no consulta al proveedor, por lo que guardar un código no acredita que la cuenta tenga acceso a su calendario.
+
+Para corregir una asociación equivocada se utiliza `CompetitionMappingResetService`: primero calcula una vista previa y después ejecuta una limpieza explícita. Borra únicamente los partidos de esa competición identificados por referencias del proveedor vinculado, de todas las temporadas importadas, junto con sus referencias. También se pierden las modificaciones manuales hechas a esos partidos importados. Conserva los partidos creados manualmente, la competición y todos los equipos y sus identidades externas globales. Las inscripciones de equipos se mantienen salvo las seleccionadas expresamente; no se presupone que una inscripción antigua proceda de una importación. Los equipos necesarios para partidos conservados no se pueden desvincular. Las inscripciones en otras competiciones permanecen intactas.
+
+La limpieza requiere escribir el código actual y enviar el token de la vista previa, calculado a partir del vínculo, los partidos y las inscripciones actuales. Si cambian antes de confirmar, se rechaza la operación sin borrar datos y se solicita otra vista previa. El servicio bloquea primero el vínculo, como el escritor de importación, y después la competición y sus partidos. Reutiliza `MatchService.delete` y realiza toda la limpieza en una transacción. La confirmación de equipos y las operaciones de inscripción coordinan sus bloqueos con esta limpieza. Una importación que estaba descargando datos no puede escribir después de sustituirse su vínculo. No se consulta al proveedor al previsualizar ni al limpiar.
+
+Los DTO de petición y respuesta están separados en `dto/importing`. `CalendarImportRestMapper` convierte el resultado interno a los contratos HTTP. El controlador no accede a repositorios ni abre una transacción alrededor de la consulta externa. `CalendarImportExceptionHandler` traduce los errores solo para este controlador: datos inválidos a `422`, recursos inexistentes a `404` y conflictos a `409`, sin propagar detalles SQL. La ausencia de token del proveedor, los fallos de conexión y su límite de peticiones producen `503`; su rechazo de credenciales produce `502`, y la falta de acceso a competición o temporada produce `422`. Los `401/403` de la aplicación siguen correspondiendo a su autenticación y permisos.
+
+#### Pantalla de importación de calendarios
+
+Desde **Admin Panel → Calendar imports**, el administrador abre una competición cuyo deporte usa la regla de fútbol. El vínculo guardado se muestra como conectado y se reutiliza al importar otras temporadas. Si aún no existe, el formulario solicita el código del proveedor, por ejemplo `PD` para La Liga. Guardar este código no comprueba el acceso de la cuenta al calendario externo.
+
+`routes/admin-imports.tsx` protege tanto la carga como las acciones con `requireAdmin`. Su `clientLoader` consulta el catálogo local, el vínculo y los equipos; su `clientAction` valida el formulario y delega en `services/calendar-import-service.ts`. Los contratos TypeScript están en `dtos/CalendarImportDTO.ts`. El servicio reutiliza `api-client`, con las mismas cabeceras de autenticación y protección CSRF que el resto del cliente.
+
+`components/MappingCorrection.tsx` añade Correct connection al vínculo guardado. Muestra el alcance de la limpieza, los IDs afectados y las inscripciones opcionales, inicialmente sin seleccionar. Exige escribir el código actual antes de habilitar una confirmación válida. Tras limpiar se muestra el formulario para configurar el código correcto y se descarta el informe del vínculo anterior. Cancelar o solicitar una vista previa no elimina datos. Antes de importar, la pantalla muestra el destino local y el nombre asociado a los códigos sugeridos para facilitar la detección de errores.
+
+`components/ImportReport.tsx` presenta el resumen devuelto por el servidor, agrupa los equipos pendientes por ID externo y separa las coincidencias sugeridas de los demás equipos existentes. Incluso una única sugerencia requiere selección expresa. Confirmar un equipo guarda su vínculo, lo marca como vinculado y actualiza qué participantes faltan en cada pendiente. El botón Retry pending matches vuelve a solicitar la temporada del informe para crear los encuentros ya resolubles. La confirmación del vínculo no consulta automáticamente al proveedor; los contadores siguen identificados como los de la última ejecución. Los pendientes por fecha, marcador, estado o identidad se muestran con su motivo y se revisan fuera del formulario de equipos.
+
+La pantalla inicial permite abrir los calendarios locales de las competiciones sin ejecutar una importación. El enlace View saved calendar también permanece disponible al configurar o revisar una competición y abre sus partidos con el filtro All. Los nombres de competiciones y equipos en el panel enlazan a sus fichas. La ficha de equipo muestra sus encuentros guardados, seleccionados por ID de participante entre los calendarios locales, con filtros de estado y búsqueda. El campo del código del proveedor ofrece sugerencias y un enlace a su tabla oficial; un código válido no garantiza que el plan contratado incluya la temporada solicitada.
+
+El informe corresponde a la última respuesta de importación de la página y se limpia al abrir otra competición o recargar. No es un historial persistido. Durante las operaciones se deshabilitan los formularios para evitar envíos simultáneos. Spring sirve también la ruta `/admin/imports` al acceder directamente: el documento de la SPA es público, mientras que React protege la pantalla y `/api/v1/admin/**` mantiene la autorización de administrador en el servidor.
 
 ### API REST
 

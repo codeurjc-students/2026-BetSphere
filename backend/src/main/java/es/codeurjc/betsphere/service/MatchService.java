@@ -22,6 +22,7 @@ import es.codeurjc.betsphere.model.Team;
 import es.codeurjc.betsphere.model.User;
 import es.codeurjc.betsphere.repository.CompetitionRepository;
 import es.codeurjc.betsphere.repository.MatchRepository;
+import es.codeurjc.betsphere.repository.ExternalMatchReferenceRepository;
 import es.codeurjc.betsphere.repository.TeamRepository;
 
 @Service
@@ -39,13 +40,15 @@ public class MatchService {
     private final Clock clock;
     private final TeamRepository teamRepository;
     private final CompetitionRepository competitionRepository;
+    private final ExternalMatchReferenceRepository externalReferences;
 
     public MatchService(MatchRepository matchRepo, TeamRepository teamRepository,
-            CompetitionRepository competitionRepository, Clock clock) {
+            CompetitionRepository competitionRepository, Clock clock, ExternalMatchReferenceRepository externalReferences) {
         this.matchRepo = matchRepo;
         this.clock = clock;
         this.teamRepository = teamRepository;
         this.competitionRepository = competitionRepository;
+        this.externalReferences = externalReferences;
     }
 
     public List<Match> getAllMatches(){
@@ -264,7 +267,9 @@ public class MatchService {
 
     @Transactional
     public void delete(Long id) {
-        matchRepo.delete(getMatch(id));
+        Match match = getMatch(id);
+        externalReferences.deleteByMatchId(id);
+        matchRepo.delete(match);
     }
 
     private void validate(Match match) {

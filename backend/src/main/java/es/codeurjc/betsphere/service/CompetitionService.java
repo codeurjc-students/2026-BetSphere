@@ -15,6 +15,7 @@ import es.codeurjc.betsphere.model.ScoreRule;
 import es.codeurjc.betsphere.repository.CompetitionRepository;
 import es.codeurjc.betsphere.repository.TeamRepository;
 import es.codeurjc.betsphere.repository.MatchRepository;
+import es.codeurjc.betsphere.repository.ExternalCompetitionReferenceRepository;
 
 @Service 
 public class CompetitionService {
@@ -22,12 +23,16 @@ public class CompetitionService {
     private final SportService sportService; 
     private final TeamRepository teamRepository;
     private final MatchRepository matchRepository;
+    private final ExternalCompetitionReferenceRepository externalReferences;
 
-    public CompetitionService(CompetitionRepository competitionRepository, SportService sportService, TeamRepository teamRepository, MatchRepository matchRepository) {
+    public CompetitionService(CompetitionRepository competitionRepository, SportService sportService,
+            TeamRepository teamRepository, MatchRepository matchRepository,
+            ExternalCompetitionReferenceRepository externalReferences) {
         this.competitionRepository = competitionRepository;
         this.sportService = sportService;
         this.teamRepository = teamRepository;
         this.matchRepository = matchRepository;
+        this.externalReferences = externalReferences;
     }
 
     public List<Competition> findAll() {
@@ -109,6 +114,10 @@ public class CompetitionService {
         if (!competition.getMatches().isEmpty()) {
             throw new IllegalStateException("Cannot delete a competition that has matches.");
         }
+        if (!competition.getTeams().isEmpty()) {
+            throw new IllegalStateException("Cannot delete a competition that has teams. Remove its teams first.");
+        }
+        externalReferences.deleteByCompetitionId(id);
         competitionRepository.delete(competition);
     }
 
@@ -129,7 +138,7 @@ public class CompetitionService {
 
     @Transactional
     public Team createAndLinkTeam(Long competitionId, Team newTeam) {
-        Competition competition = findById(competitionId);
+        Competition competition = findForTeamUpdate(competitionId);
         
         if (newTeam.getName() == null || newTeam.getName().isBlank()) {
             throw new IllegalArgumentException("Team name cannot be empty");
@@ -147,7 +156,7 @@ public class CompetitionService {
 
     @Transactional
     public Competition linkExistingTeam(Long competitionId, Long teamId) {
-        Competition competition = findById(competitionId);
+        Competition competition = findForTeamUpdate(competitionId);
         Team team = teamRepository.findById(teamId)
                 .orElseThrow(() -> new NoSuchElementException("Team not found."));
 
@@ -160,7 +169,7 @@ public class CompetitionService {
 
     @Transactional
     public Competition unlinkTeam(Long competitionId, Long teamId) {
-        Competition competition = findById(competitionId);
+        Competition competition = findForTeamUpdate(competitionId);
         Team team = teamRepository.findById(teamId)
                 .orElseThrow(() -> new NoSuchElementException("Team not found."));
         if (matchRepository.countByCompetitionAndTeam(competitionId, teamId) > 0) {
@@ -171,5 +180,10 @@ public class CompetitionService {
             throw new IllegalArgumentException("Team is not in this competition");
         }
         return competitionRepository.save(competition);
+    }
+
+    private Competition findForTeamUpdate(Long competitionId) {
+        return competitionRepository.findByIdForUpdate(competitionId)
+                .orElseThrow(() -> new NoSuchElementException("Competition not found."));
     }
 }

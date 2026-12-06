@@ -6,6 +6,7 @@
 | E2E de UI | `backend/src/test/java/es/codeurjc/betsphere/e2e/ui/` | Interacción con la interfaz en Chrome. `BetSphereUiE2ETest` comprueba lo que puede hacer y ver el usuario. |
 | Integración servidor–base de datos | `backend/src/test/java/es/codeurjc/betsphere/integration/database/` | Llamada a Java con MySQL real. `MatchIntegrationTest` comprueba que el servicio recupera la página solicitada. |
 | Integración cliente–API REST | `backend/src/test/java/es/codeurjc/betsphere/integration/clientapi/` | Llamada directa al código TypeScript contra la API real. `BrowserClientApiIntegrationTest` ejecuta ese código en Chrome. |
+| Contrato web y seguridad | `backend/src/test/java/es/codeurjc/betsphere/integration/web/` | MockMvc con la cadena real de seguridad y servicios simulados. `CalendarImportRestControllerTest` comprueba permisos, CSRF, autoría y contratos HTTP sin MySQL. No es una E2E de la aplicación completa. |
 | Unitaria de servidor | `backend/src/test/java/es/codeurjc/betsphere/unit/service/` | Código Java con dependencias controladas mediante Mockito. `MatchServiceTest` comprueba la lógica de paginación. |
 | Unitaria de cliente | `frontend/tests/unit/` | Código TypeScript o componentes React con Vitest. `LoadMore.test.tsx` comprueba la respuesta del botón a sus propiedades y al clic. |
 
@@ -13,7 +14,108 @@ Las pruebas HTTP del catálogo tienen clases dedicadas a deportes, competiciones
 
 Las dos suites de navegador comparten el arranque de Chrome, Vite, Spring, MySQL y el almacenamiento compatible con S3 mediante `support/BrowserTestSupport.java`. En la E2E de UI el test entra por una interacción como pulsar un botón. En la integración cliente–API el test invoca una función TypeScript y verifica su comunicación con el servidor. Una E2E HTTP también puede verificar que un efecto de la petición se ha persistido. Las integraciones servidor–BD entran directamente por Java.
 
+## Referencias externas (P4-03, en desarrollo)
+
+| Suite | Comportamiento que verifica |
+| --- | --- |
+| `ExternalReferencesTest` | Validación de identificadores, límite de 1000 caracteres ASCII para equipos, normalización del código de competición, IDs numéricos positivos de partido y referencias obligatorias. |
+| `ExternalTeamReferenceIntegrationTest` | Persistencia de la identidad del equipo y de sus datos locales tras renombrarlo, unicidad de los vínculos y almacenamiento completo de IDs de 1000 caracteres que difieren en el último carácter. |
+| `ExternalCompetitionReferenceIntegrationTest` | Conservación de la competición y sus relaciones, correspondencias independientes para distintas ligas y rechazo de códigos o vínculos locales duplicados. La referencia es única e independiente de la temporada. |
+| `ExternalMatchReferenceIntegrationTest` | Conservación de los IDs locales, participantes y referencia al cambiar la hora de inicio, rechazo de vínculos duplicados y eliminación de la referencia sin borrar el partido. Usa los repositorios; no acredita todavía la idempotencia de un importador. |
+| `ExternalTeamServiceTest` | Prioridad del ID externo sobre el nombre, conservación de datos locales, revisión de candidatos, creación, elección manual, repetición de vínculos, conflictos y competición válida. |
+| `ExternalTeamServiceIntegrationTest` | Persistencia de un solo equipo, referencia e inscripción tras repetir la resolución; revisión sin efectos y elección manual que conserva los datos locales. |
+| `FootballDataClientTest` | Petición HTTP con competición, temporada y cabecera de autenticación; conversión del JSON; estados, fechas y marcadores; errores HTTP y de conexión; respuestas inconsistentes y arranque sin token. Usa `MockRestServiceServer` sin red ni credenciales reales. |
+| `CalendarImportServiceTest` | Orden de consulta y escritura, errores del proveedor, parámetros, autor y competición válida antes de hacer peticiones. |
+| `CalendarImportWriterTest` | Creación, repetición sin escritura, nueva fecha con cuotas conservadas, candidatos, conflictos manuales, resultados históricos, datos incompletos y cambio del vínculo. |
+| `CalendarImportIntegrationTest` | Misma identidad al repetir el calendario y cambiar la fecha, partido pendiente por equipo sin resolver y rollback real de equipos, referencias e inscripciones ante un fallo del dominio. |
+| `CompetitionImportServiceTest` | Configuración normalizada, repetición sin duplicar, conflictos de vínculo, deporte válido y confirmación de equipos con el proveedor de la competición. |
+| `CalendarImportRestControllerTest` | Permisos de anónimo, usuario y administrador; CSRF; 201/200 de configuración; autor obtenido del principal; DTO de pendientes; confirmación de equipos y traducción de errores. |
+| `ExternalReferenceDeletionServiceTest` | Orden de limpieza antes del borrado local, conservación de otros recursos, rechazo sin tocar referencias y errores de limpieza que impiden borrar la entidad. |
+| `ExternalReferenceDeletionIntegrationTest` | Borrado real de partido, equipo y competición vinculados; preservación de relaciones ajenas; rechazo de competiciones con equipos aunque no tengan partidos; demás rechazos por partidos existentes y rollback que restaura la entidad y su referencia. |
+
+El servicio, los endpoints administrativos y la pantalla Calendar imports coordinan la importación. Desde `backend`, las pruebas unitarias se ejecutan sin Docker:
+
+```powershell
+.\mvnw.cmd test '-Dtest=ExternalReferencesTest,ExternalTeamServiceTest,TeamServiceTest'
+```
+
+La coordinación de la importación y sus reglas se comprueban con:
+
+```powershell
+.\mvnw.cmd test '-Dtest=CalendarImportServiceTest,CalendarImportWriterTest,MatchServiceTest,ExternalTeamServiceTest,FootballDataClientTest'
+```
+
+La configuración y el contrato HTTP se comprueban sin Docker con:
+
+```powershell
+.\mvnw.cmd test '-Dtest=CompetitionImportServiceTest,CalendarImportRestControllerTest,CalendarImportServiceTest,CalendarImportWriterTest'
+```
+
+La prueba MVC registra una sola vez `springSecurityFilterChain`, que ya contiene el filtro JWT, y usa el endpoint CSRF real. Las identidades devueltas por el validador JWT y los servicios de negocio se simulan: se comprueban permisos y contratos, no firmas JWT, inicio de sesión real ni persistencia. El mapeador REST es real y comprueba la respuesta JSON.
+
+Los borrados y su integración con los servicios existentes se verifican localmente con:
+
+```powershell
+.\mvnw.cmd test '-Dtest=ExternalReferenceDeletionServiceTest,TeamServiceTest,CompetitionServiceTest,MatchServiceTest,CalendarImportWriterTest,ExternalTeamServiceTest'
+```
+
+La consulta al proveedor y su traducción se prueban sin Docker ni acceso a Football-Data.org:
+
+```powershell
+.\mvnw.cmd test '-Dtest=FootballDataClientTest'
+```
+
+`src/test/resources/football-data/calendar.json` es un ejemplo sintético para estas pruebas; no es una captura de una petición real ni acredita la cobertura de una cuenta. El servidor simulado comprueba la URL y la credencial ficticia. La prueba de arranque fuerza un token vacío para no depender de las variables del equipo.
+
+Las pruebas de persistencia requieren Docker disponible para arrancar MySQL con Testcontainers:
+
+```powershell
+.\mvnw.cmd test '-Dtest=ExternalTeamReferenceIntegrationTest,ExternalCompetitionReferenceIntegrationTest,ExternalMatchReferenceIntegrationTest,ExternalTeamServiceIntegrationTest,CalendarImportIntegrationTest,ExternalReferenceDeletionIntegrationTest'
+```
+
+Comprobación local del 06/12/2026, con las reglas de borrado completas: **30 pruebas pasaron**, sin errores ni omisiones (`ExternalReferenceDeletionServiceTest`: 10, `SportServiceTest`: 3, `CompetitionServiceTest`: 2, `TeamServiceTest`: 2 y `MatchServiceTest`: 13). Se recompilaron las 103 clases principales y las 47 clases de prueba. Se verificó expresamente que una competición con equipos, aunque no tenga partidos, conserva su referencia y no puede borrarse.
+
+Se usó `.\mvnw.cmd -f verification-p4-03.pom.xml test '-Dtest=ExternalReferenceDeletionServiceTest,SportServiceTest,CompetitionServiceTest,TeamServiceTest,MatchServiceTest'`. La copia temporal del POM solo cambiaba `build.directory` para evitar clases con errores pendientes en `target`; se retiró al terminar y el POM original no se modificó. Informes: `C:/Users/cmhug/AppData/Local/Temp/betsphere-p4-03-delete-rules-41cd27a564c644f9ad5f48a578f7544f/surefire-reports/`.
+
+Las **24 pruebas de persistencia** siguen pendientes, incluidas las siete de borrado: la última llamada a `docker info` devolvió permiso denegado al conectar con `dockerDesktopLinuxEngine`. Estas pruebas están escritas y compiladas, pero todavía no acreditan el comportamiento real de las claves foráneas, el bloqueo concurrente ni el rollback en MySQL. El recorrido HTTP completo contra MySQL y Full CI sobre el commit de la PR también siguen pendientes. No se hicieron peticiones reales al proveedor.
+
+### Verificación local de Calendar imports: 06/12/2026
+
+- `admin-imports.test.tsx` y `calendar-import-service.test.ts`: 22 pruebas nuevas de acceso, configuración, elección de temporada, ausencia de consultas externas automáticas, agrupación y confirmación de equipos, errores, controles ocupados y limpieza del informe al cambiar de competición.
+- Vitest completo: **151 pruebas en 30 archivos**, todas correctas; **82,12 % de cobertura de líneas**. Comando desde `frontend`: `node node_modules/vitest/vitest.mjs run --coverage --configLoader native --pool threads`, con `NODE_OPTIONS=--experimental-strip-types` para cargar la configuración TypeScript sin el proceso auxiliar bloqueado por el entorno.
+- Generación de tipos de React Router, `tsc -b` y compilación de producción correctas. `npm.cmd run build` encontró `spawn EPERM` al resolver dependencias de la configuración de Vite en Windows. Se ejecutaron los mismos pasos con una configuración temporal `.mjs` que conservaba los plugins y el proxy de `vite.config.ts`, cargándolos mediante imports dinámicos; se retiró al terminar. No se modificaron las dependencias ni la configuración de producción.
+- ESLint sin incidencias en los seis archivos nuevos de TypeScript y pruebas.
+- `CalendarImportRestControllerTest`: **13 pruebas correctas**, incluida la nueva comprobación de navegación directa a `/admin/imports` sin cabecera bearer. La API sigue cubierta por las comprobaciones de roles y CSRF de esta suite. Comando desde `backend`: `.\mvnw.cmd -f verification-import-page.pom.xml test '-Dtest=CalendarImportRestControllerTest'`. La copia temporal solo cambió `build.directory` y se retiró al terminar; se recompilaron las 103 clases principales y las 47 de prueba.
+- Revisión manual en Chrome de la SPA compilada, a ancho de escritorio y con viewport móvil de **400 px**: estado inicial, configuración, importación, informe con pendientes, confirmación por teclado con foco visible, repetición y error recuperable del proveedor. Se usó una API local de respuestas sintéticas; no se consumió la API externa ni se validó persistencia real. La interfaz nueva no añade animaciones y respeta las reglas existentes de movimiento reducido.
+
+La importación completa contra el backend con MySQL, la cobertura de Maven y **Full CI sobre el commit de la PR** siguen pendientes; la revisión de navegador con respuestas sintéticas no sustituye esas comprobaciones.
+
+#### Correcciones tras la prueba manual: 06/12/2026
+
+- La API local devolvió La Liga con 308 partidos guardados, todos con IDs de ambos participantes. Madrid y Barcelona solo tenían sus partidos de ejemplo; el listado de la ficha de equipo aún no existía. Se añadió el calendario por IDs de participante, acceso permanente a las competiciones guardadas y Retry pending matches. El informe distingue los vínculos confirmados de los pendientes de la última ejecución; un nuevo resultado reinicia el estado de revisión. La temporada del reintento se toma del informe, aunque se cambie el año del formulario.
+- Vitest completo: **155 pruebas en 30 archivos**, todas correctas; **82,39 % de cobertura de líneas (749/909)**. Se ejecutó el comando de cobertura anterior con `--maxWorkers 2`. La prueba con dos equipos pendientes del mismo partido comprueba que confirmar uno no oculta ni bloquea el otro y que el reintento puede completar el informe. También se comprueba la consulta de calendarios sin importación y la selección de partidos por ID aunque cambie el nombre del equipo.
+- Pasaron TypeScript, la compilación de producción con la configuración temporal equivalente y ESLint de las rutas y componentes modificados. Los controles nuevos reutilizan el diseño adaptable de la revisión inicial; su nueva revisión visual se interrumpió al detectarse actividad del usuario en el navegador.
+- Backend: **44 pruebas distintas correctas** entre `ImageReadControllerTest` (7), `CalendarImportWriterTest` (13), `CalendarImportRestControllerTest` (13) y `ExternalTeamServiceTest` (11). La primera ejecución completó 43; tras añadir la regresión de ambos participantes se repitió `CalendarImportWriterTest` y pasaron sus 13 casos. Se usó `verification-import-fixes.pom.xml` con salida en un directorio temporal y se retiró al terminar. No se realizó una nueva importación del proveedor sobre los datos del usuario.
+- Imágenes: se reprodujo el fallo real en las URLs del catálogo. Docker Desktop confirmó el volumen `docker_minio_dev_data` y los puertos 9000/9001 sin publicar. El usuario recreó únicamente MinIO con Compose, conservando el volumen. Después, `/minio/health/live` devolvió **200** y las tres imágenes de deportes comprobadas devolvieron **200 image/png**. El controlador ahora devuelve directamente **404** para imágenes inexistentes y **503** para fallos de almacenamiento, evitando que un despacho de error enmascare el fallo como 401 y sin devolver detalles internos de S3.
+- Configuración: una comprobación con el cargador real `ConfigDataEnvironmentPostProcessor` confirmó que `football-data.api-token` se resuelve desde `FOOTBALL_DATA_TOKEN` al iniciar desde la raíz y desde `backend`, sin mostrar la credencial. Se validó la sintaxis de ambos Compose con `config --quiet`. El acceso de esta sesión a la API de Docker sigue denegado; no se acreditan nuevas pruebas de persistencia ni Full CI.
+
 ## Ejecución
+
+### Regresión de borrado de referencias cargadas: 06/12/2026
+
+El fallo de CI comunicado en `ExternalReferenceDeletionIntegrationTest.deletingAnImportedMatchPreservesItsTeamsCompetitionAndTheirReferences` expone una referencia de partido que permanece gestionada después de un borrado JPQL masivo. `ExternalMatchReferenceRepository.deleteByMatchId` pasa a ser un borrado derivado: Hibernate elimina también la entidad gestionada antes de borrar el partido. El test cubre dos variantes, con datos recién creados y con datos recargados desde MySQL; ambas mantienen la referencia cargada al iniciar el borrado y comprueban que deja de estar gestionada, además de conservar equipos, competición y sus referencias. No se añade cascada ni se vacía el contexto para ocultar el caso original.
+
+Comando local desde `backend`: `.\mvnw.cmd -f verification-reference-delete.pom.xml test '-Dtest=ExternalReferenceDeletionServiceTest,CompetitionMappingResetServiceTest,MatchServiceTest,ExternalReferenceDeletionIntegrationTest'`. La copia temporal solo cambió `build.directory` y se retiró al terminar. Compilaron las 107 clases principales y las 49 de prueba. Pasaron **34 pruebas unitarias** (10 de borrado de referencias, 11 de limpieza del vínculo y 13 de partidos). La ejecución conjunta terminó en **BUILD FAILURE** porque los 11 casos de integración no pudieron inicializar Testcontainers por `AccessDeniedException` en `docker_engine`. No se acredita todavía el resultado de esta regresión con MySQL ni Full CI del commit corregido. No se modificaron datos de la aplicación en ejecución.
+
+### Corrección de asociaciones de importación: 06/12/2026
+
+- `CompetitionMappingResetServiceTest`: 11 casos correctos de vista previa sin escrituras, limpieza selectiva, conservación de partidos manuales, selección expresa de inscripciones, rechazo de equipos protegidos y confirmaciones desactualizadas por cambios en partidos, vínculos o inscripciones.
+- Backend seleccionado: **67 pruebas correctas**, sin errores, entre esa suite, `CompetitionImportServiceTest`, `CompetitionServiceTest`, `CalendarImportRestControllerTest`, `CalendarImportWriterTest`, `ExternalTeamServiceTest` e `ImageReadControllerTest`. El controlador incluye las comprobaciones de permisos, CSRF, contrato JSON y conflicto al confirmar una vista previa antigua. Comando: `.\mvnw.cmd -f verification-mapping-reset.pom.xml test '-Dtest=CompetitionMappingResetServiceTest,CompetitionImportServiceTest,CalendarImportRestControllerTest,CalendarImportWriterTest,ExternalTeamServiceTest,ImageReadControllerTest,CompetitionServiceTest'`. La copia temporal solo cambió el directorio de salida y se retiró al terminar; compiló 107 clases principales y 49 de prueba.
+- Vitest completo: **161 pruebas en 30 archivos**, todas correctas; **82,83 % de cobertura de líneas (772/932)**. Comando desde `frontend`: `node node_modules/vitest/vitest.mjs run --coverage --configLoader native --pool threads --maxWorkers 2`, con `NODE_OPTIONS=--experimental-strip-types`. Las 31 pruebas de las dos suites de importación verifican también vista previa, cancelar sin limpiar, selección inicialmente vacía, confirmación, errores recuperables, ausencia de peticiones al proveedor y descarte del informe anterior tras desconectar.
+- Generación de tipos, `tsc -b`, compilación de producción y ESLint de los archivos TypeScript nuevos o modificados correctos. La compilación utilizó la configuración temporal equivalente descrita arriba, retirada al terminar.
+- `ExternalReferenceDeletionIntegrationTest` incorpora tres regresiones de limpieza con MySQL: conservación de partidos manuales y recursos compartidos, rechazo de una vista previa antigua y rollback completo. Se intentó ejecutar `.\mvnw.cmd -f verification-mapping-reset.pom.xml test '-Dtest=ExternalReferenceDeletionIntegrationTest'`; sus diez casos quedaron con error de inicialización porque Testcontainers recibió `AccessDeniedException` al acceder a `docker_engine`. No se acredita validación real de estas transacciones ni cobertura completa del backend.
+- La revisión visual del nuevo panel en escritorio y móvil quedó bloqueada: el navegador de esta sesión devolvió `No ChatGPT browser route is available`. Permanecen sin verificar visualmente el ajuste, contraste y foco del panel de corrección, aunque sus controles y estados están cubiertos por Vitest. No se ejecutó ninguna limpieza contra los datos del usuario. **Full CI sobre el commit de la PR sigue pendiente.**
+- Validación manual comunicada por el usuario el 06/12/2026: importación desde la aplicación, resolución de equipos pendientes y corrección de vínculos con Correct connection comprobadas. Esta confirmación cubre el recorrido funcional; no sustituye las pruebas de integración automatizadas ni Full CI del commit publicado.
 
 La prueba `MatchLifecycleApiE2ETest#lastModificationUsesTheAuthenticatedAuthorAndSurvivesRejectedOrRepeatedChanges` comprueba la última modificación con dos administradores, la resistencia a datos falsificados en la petición, las fechas del servidor y la privacidad de la respuesta pública. Las operaciones rechazadas o repetidas sin cambios deben conservar la autoría y fecha existentes. `MatchServiceTest` usa un reloj fijo y comprueba que no se pueda escribir sin autor. La presentación de estos datos se verifica en `match-operations.test.tsx`.
 

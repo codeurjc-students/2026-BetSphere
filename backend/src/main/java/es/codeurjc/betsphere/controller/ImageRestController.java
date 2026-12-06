@@ -17,7 +17,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.server.ResponseStatusException;
 
 import es.codeurjc.betsphere.model.User;
 import es.codeurjc.betsphere.service.ImageStorageService;
@@ -58,10 +57,10 @@ public class ImageRestController {
 
     @GetMapping("/{key}")
     public ResponseEntity<byte[]> get(@PathVariable String key) {
+        if (!key.matches("[0-9a-fA-F-]{36}")) {
+            return ResponseEntity.notFound().build();
+        }
         try {
-            if (!key.matches("[0-9a-fA-F-]{36}")) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Image not found.");
-            }
             ImageStorageService.StoredImage image = imageStorageService.load(key);
             var response = ResponseEntity.ok()
                     .contentType(MediaType.parseMediaType(image.contentType()))
@@ -72,7 +71,12 @@ public class ImageRestController {
             }
             return response.body(image.bytes());
         } catch (software.amazon.awssdk.services.s3.model.NoSuchKeyException e) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Image not found.");
+            return ResponseEntity.notFound().build();
+        } catch (software.amazon.awssdk.core.exception.SdkException e) {
+            HttpStatus status = e instanceof software.amazon.awssdk.services.s3.model.S3Exception storageError
+                    && storageError.statusCode() == 404 ? HttpStatus.NOT_FOUND : HttpStatus.SERVICE_UNAVAILABLE;
+            // Return the public image status directly: an error dispatch could otherwise mask it as 401.
+            return ResponseEntity.status(status).build();
         }
     }
 
