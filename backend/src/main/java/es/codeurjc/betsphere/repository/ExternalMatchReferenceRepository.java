@@ -5,7 +5,6 @@ import java.util.List;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -31,7 +30,6 @@ public interface ExternalMatchReferenceRepository extends JpaRepository<External
     Optional<Long> findMatchIdByProviderAndExternalId(@Param("provider") SportsDataProvider provider,
             @Param("externalId") Long externalId);
 
-    @Modifying
-    @Query("delete from ExternalMatchReference reference where reference.match.id = :matchId")
-    void deleteByMatchId(@Param("matchId") Long matchId);
+    // Delete managed references as entities so none remain pointing to the removed match at flush.
+    void deleteByMatchId(Long matchId);
 }

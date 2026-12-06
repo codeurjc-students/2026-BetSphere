@@ -7,6 +7,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.LocalDateTime;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -53,15 +55,23 @@ class ExternalReferenceDeletionIntegrationTest {
     @Autowired private EntityManager entityManager;
     @Autowired private PlatformTransactionManager transactions;
 
-    @Test
-    void deletingAnImportedMatchPreservesItsTeamsCompetitionAndTheirReferences() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void deletingAnImportedMatchPreservesItsTeamsCompetitionAndTheirReferences(boolean reloadBeforeDeletion) {
         Match match = mappedMatch();
         Long matchId = match.getId();
         Long homeId = match.getHomeTeamRef().getId();
         Long awayId = match.getAwayTeamRef().getId();
         Long competitionId = match.getCompetition().getId();
 
+        if (reloadBeforeDeletion) {
+            flushAndClear();
+        }
+        ExternalMatchReference reference = matchReferences.findByMatchId(matchId).orElseThrow();
+        assertThat(entityManager.contains(reference)).isTrue();
+
         matchService.delete(matchId);
+        assertThat(entityManager.contains(reference)).isFalse();
         flushAndClear();
 
         assertThat(matches.findById(matchId)).isEmpty();

@@ -101,6 +101,12 @@ La importación completa contra el backend con MySQL, la cobertura de Maven y **
 
 ## Ejecución
 
+### Regresión de borrado de referencias cargadas: 06/12/2026
+
+El fallo de CI comunicado en `ExternalReferenceDeletionIntegrationTest.deletingAnImportedMatchPreservesItsTeamsCompetitionAndTheirReferences` expone una referencia de partido que permanece gestionada después de un borrado JPQL masivo. `ExternalMatchReferenceRepository.deleteByMatchId` pasa a ser un borrado derivado: Hibernate elimina también la entidad gestionada antes de borrar el partido. El test cubre dos variantes, con datos recién creados y con datos recargados desde MySQL; ambas mantienen la referencia cargada al iniciar el borrado y comprueban que deja de estar gestionada, además de conservar equipos, competición y sus referencias. No se añade cascada ni se vacía el contexto para ocultar el caso original.
+
+Comando local desde `backend`: `.\mvnw.cmd -f verification-reference-delete.pom.xml test '-Dtest=ExternalReferenceDeletionServiceTest,CompetitionMappingResetServiceTest,MatchServiceTest,ExternalReferenceDeletionIntegrationTest'`. La copia temporal solo cambió `build.directory` y se retiró al terminar. Compilaron las 107 clases principales y las 49 de prueba. Pasaron **34 pruebas unitarias** (10 de borrado de referencias, 11 de limpieza del vínculo y 13 de partidos). La ejecución conjunta terminó en **BUILD FAILURE** porque los 11 casos de integración no pudieron inicializar Testcontainers por `AccessDeniedException` en `docker_engine`. No se acredita todavía el resultado de esta regresión con MySQL ni Full CI del commit corregido. No se modificaron datos de la aplicación en ejecución.
+
 ### Corrección de asociaciones de importación: 06/12/2026
 
 - `CompetitionMappingResetServiceTest`: 11 casos correctos de vista previa sin escrituras, limpieza selectiva, conservación de partidos manuales, selección expresa de inscripciones, rechazo de equipos protegidos y confirmaciones desactualizadas por cambios en partidos, vínculos o inscripciones.

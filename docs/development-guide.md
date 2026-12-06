@@ -121,7 +121,7 @@ El ID externo del partido se guarda como `Long` positivo. La referencia no copia
 
 Las tres referencias tienen un repositorio Spring Data para buscar el vínculo desde la identidad externa o desde el recurso local. La asociación con el recurso local es obligatoria y no propaga su eliminación. El cliente HTTP, el servicio de importación y sus endpoints administrativos se describen a continuación. Sus controles de interfaz siguen pendientes.
 
-El borrado del catálogo limpia las referencias externas explícitamente desde el servicio, dentro de la misma transacción. Cada repositorio de referencias dispone de una consulta `@Modifying` que elimina únicamente los vínculos del ID local indicado antes de borrar su entidad. No se configura un borrado en cascada entre recursos del catálogo.
+El borrado del catálogo limpia las referencias externas explícitamente desde el servicio, dentro de la misma transacción. Los repositorios eliminan únicamente los vínculos del ID local indicado antes de borrar su entidad. Para partidos, `deleteByMatchId` es un borrado derivado de Spring Data: elimina las referencias como entidades, de modo que Hibernate también las marque como eliminadas si ya estaban cargadas en la transacción. Así no quedan objetos gestionados apuntando al partido que se acaba de borrar. Los repositorios de referencias de equipos y competiciones mantienen sus consultas `@Modifying`. No se configura un borrado en cascada entre recursos del catálogo.
 
 | Recurso que se borra | Condición y limpieza |
 | --- | --- |
