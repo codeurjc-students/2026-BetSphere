@@ -1,0 +1,228 @@
+package es.codeurjc.betsphere.integration.web;
+
+import static es.codeurjc.betsphere.model.SportsDataProvider.FOOTBALL_DATA;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.List;
+import java.util.NoSuchElementException;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.web.FilterChainProxy;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+
+import es.codeurjc.betsphere.client.footballdata.FootballDataClientException;
+import es.codeurjc.betsphere.controller.CalendarImportRestController;
+import es.codeurjc.betsphere.controller.LoginRestController;
+import es.codeurjc.betsphere.dto.importing.CalendarImportRestMapper;
+import es.codeurjc.betsphere.model.Team;
+import es.codeurjc.betsphere.model.User;
+import es.codeurjc.betsphere.model.importing.CalendarImportIssue;
+import es.codeurjc.betsphere.model.importing.CalendarImportIssueReason;
+import es.codeurjc.betsphere.model.importing.CalendarImportResult;
+import es.codeurjc.betsphere.model.importing.CompetitionMappingResult;
+import es.codeurjc.betsphere.model.importing.TeamImportReview;
+import es.codeurjc.betsphere.model.importing.TeamResolutionResult;
+import es.codeurjc.betsphere.model.importing.TeamResolutionStatus;
+import es.codeurjc.betsphere.security.RepositoryUserDetailsService;
+import es.codeurjc.betsphere.security.SecurityConfig;
+import es.codeurjc.betsphere.security.jwt.JwtTokenProvider;
+import es.codeurjc.betsphere.security.jwt.UserLoginService;
+import es.codeurjc.betsphere.service.CalendarImportService;
+import es.codeurjc.betsphere.service.CompetitionImportService;
+import es.codeurjc.betsphere.service.UserService;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
+import jakarta.servlet.http.Cookie;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@WebMvcTest({CalendarImportRestController.class, LoginRestController.class})
+@Import({SecurityConfig.class, CalendarImportRestMapper.class})
+class CalendarImportRestControllerTest {
+
+    private static final String BASE = "/api/v1/admin/imports/competitions/10";
+    @Autowired private WebApplicationContext context;
+    @Autowired private FilterChainProxy securityChain;
+    private MockMvc mvc;
+    @MockitoBean private CompetitionImportService competitions;
+    @MockitoBean private CalendarImportService calendars;
+    @MockitoBean private UserService users;
+    @MockitoBean private JwtTokenProvider tokens;
+    @MockitoBean private RepositoryUserDetailsService userDetails;
+    @MockitoBean private UserLoginService login;
+    private final JsonMapper json = JsonMapper.builder().build();
+    private User administrator;
+
+    @BeforeEach
+    void setUp() {
+        // Register the real security chain once. JwtRequestFilter already belongs to that chain.
+        mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(securityChain).build();
+        configureToken("admin-token", "admin@betsphere.test", "ADMIN");
+        configureToken("user-token", "user@betsphere.test", "USER");
+        administrator = new User();
+        administrator.setId(7L);
+        administrator.setUsername("authenticated-admin");
+        when(users.getByEmail("admin@betsphere.test")).thenReturn(administrator);
+    }
+
+    @Test
+    void anonymousAndOrdinaryUsersCannotReadOrWriteImportOperations() throws Exception {
+        mvc.perform(get(BASE + "/mapping")).andExpect(status().isUnauthorized());
+        mvc.perform(get(BASE + "/mapping").header("Authorization", "Bearer user-token"))
+                .andExpect(status().isForbidden());
+        for (String token : List.of("", "user-token")) {
+            int expected = token.isEmpty() ? 401 : 403;
+            mvc.perform(mutation(HttpMethod.PUT, BASE + "/mapping", token,
+                    "{\"provider\":\"FOOTBALL_DATA\",\"competitionCode\":\"PD\"}"))
+                    .andExpect(status().is(expected));
+            mvc.perform(mutation(HttpMethod.POST, BASE + "/calendar", token, "{\"season\":2026}"))
+                    .andExpect(status().is(expected));
+            mvc.perform(mutation(HttpMethod.PUT, BASE + "/teams/81", token, "{\"teamId\":20}"))
+                    .andExpect(status().is(expected));
+        }
+        verifyNoInteractions(competitions, calendars, users);
+    }
+
+    @Test
+    void administratorStillNeedsCsrfForWrites() throws Exception {
+        mvc.perform(post(BASE + "/calendar").header("Authorization", "Bearer admin-token")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"season\":2026}"))
+                .andExpect(status().isForbidden()).andExpect(header().string("X-CSRF-Error", "invalid-token"));
+        verifyNoInteractions(calendars, users);
+    }
+
+    @Test
+    void administratorCanReadAndConfigureTheMappingWithCreationLocation() throws Exception {
+        when(competitions.configureMapping(10L, FOOTBALL_DATA, "PD"))
+                .thenReturn(new CompetitionMappingResult(10L, FOOTBALL_DATA, "PD", true));
+        mvc.perform(mutation(HttpMethod.PUT, BASE + "/mapping", "admin-token",
+                "{\"provider\":\"FOOTBALL_DATA\",\"competitionCode\":\"PD\"}"))
+                .andExpect(status().isCreated()).andExpect(header().string("Location", "http://localhost" + BASE + "/mapping"))
+                .andExpect(jsonPath("$.competitionId").value(10)).andExpect(jsonPath("$.provider").value("FOOTBALL_DATA"));
+        when(competitions.configureMapping(10L, FOOTBALL_DATA, "PD"))
+                .thenReturn(new CompetitionMappingResult(10L, FOOTBALL_DATA, "PD", false));
+        mvc.perform(mutation(HttpMethod.PUT, BASE + "/mapping", "admin-token",
+                "{\"provider\":\"FOOTBALL_DATA\",\"competitionCode\":\"PD\"}"))
+                .andExpect(status().isOk());
+        when(competitions.getMapping(10L)).thenReturn(new CompetitionMappingResult(10L, FOOTBALL_DATA, "PD", false));
+        mvc.perform(get(BASE + "/mapping").header("Authorization", "Bearer admin-token"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.competitionCode").value("PD"))
+                .andExpect(jsonPath("$.created").doesNotExist());
+    }
+
+    @Test
+    void importUsesTheAuthenticatedAuthorAndReturnsOnlyResponseDtos() throws Exception {
+        CalendarImportIssue issue = new CalendarImportIssue(100L, CalendarImportIssueReason.TEAM_REVIEW_REQUIRED,
+                List.of(new TeamImportReview("81", "Barcelona", List.of(20L, 21L))));
+        when(calendars.importCalendar(10L, 2026, administrator))
+                .thenReturn(new CalendarImportResult(10L, 2026, 2, 1, 3, List.of(issue)));
+
+        mvc.perform(mutation(HttpMethod.POST, BASE + "/calendar", "admin-token",
+                "{\"season\":2026,\"authorId\":999,\"lastModifiedBy\":\"forged\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.created").value(2))
+                .andExpect(jsonPath("$.unchanged").value(3))
+                .andExpect(jsonPath("$.pending[0].reason").value("TEAM_REVIEW_REQUIRED"))
+                .andExpect(jsonPath("$.pending[0].teams[0].candidateTeamIds[1]").value(21))
+                .andExpect(content().string(not(containsString("authenticated-admin"))));
+        verify(calendars).importCalendar(10L, 2026, administrator);
+        verify(users).getByEmail("admin@betsphere.test");
+    }
+
+    @Test
+    void missingSeasonAndMalformedJsonNeverStartAnImport() throws Exception {
+        mvc.perform(mutation(HttpMethod.POST, BASE + "/calendar", "admin-token", "{}"))
+                .andExpect(status().isUnprocessableContent());
+        mvc.perform(mutation(HttpMethod.POST, BASE + "/calendar", "admin-token", "not-json"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(calendars);
+    }
+
+    @Test
+    void explicitTeamLinkDoesNotSerializeTheTeamEntity() throws Exception {
+        Team team = new Team("Curated name", "Spain", null);
+        team.setId(20L);
+        when(competitions.linkExistingTeam(10L, "81", 20L))
+                .thenReturn(new TeamResolutionResult(TeamResolutionStatus.LINKED, team, List.of()));
+
+        mvc.perform(mutation(HttpMethod.PUT, BASE + "/teams/81", "admin-token", "{\"teamId\":20}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.teamId").value(20))
+                .andExpect(jsonPath("$.status").value("LINKED"))
+                .andExpect(jsonPath("$.team").doesNotExist()).andExpect(jsonPath("$.competitions").doesNotExist());
+    }
+
+    @Test
+    void domainAndConcurrentReferenceFailuresHaveControlledHttpResponses() throws Exception {
+        when(competitions.getMapping(10L)).thenThrow(new NoSuchElementException("No mapping"));
+        mvc.perform(get(BASE + "/mapping").header("Authorization", "Bearer admin-token"))
+                .andExpect(status().isNotFound());
+        when(competitions.configureMapping(eq(10L), any(), any()))
+                .thenThrow(new IllegalStateException("Already mapped"));
+        mvc.perform(mutation(HttpMethod.PUT, BASE + "/mapping", "admin-token",
+                "{\"provider\":\"FOOTBALL_DATA\",\"competitionCode\":\"PD\"}"))
+                .andExpect(status().isConflict());
+        when(competitions.linkExistingTeam(10L, "81", 20L))
+                .thenThrow(new DataIntegrityViolationException("private SQL connection details"));
+        mvc.perform(mutation(HttpMethod.PUT, BASE + "/teams/81", "admin-token", "{\"teamId\":20}"))
+                .andExpect(status().isConflict()).andExpect(content().string(not(containsString("private SQL"))));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"401,502", "403,422", "404,422", "429,503", "500,502"})
+    void providerFailuresDoNotMasqueradeAsUserAuthenticationFailures(int upstream, int expected) throws Exception {
+        when(calendars.importCalendar(10L, 2026, administrator))
+                .thenThrow(new FootballDataClientException("Provider unavailable", upstream));
+
+        mvc.perform(mutation(HttpMethod.POST, BASE + "/calendar", "admin-token", "{\"season\":2026}"))
+                .andExpect(status().is(expected)).andExpect(jsonPath("$.error").value("Provider unavailable"));
+    }
+
+    private void configureToken(String token, String email, String role) {
+        Claims claims = Jwts.claims().subject(email).add("type", "ACCESS").build();
+        UserDetails details = org.springframework.security.core.userdetails.User.withUsername(email)
+                .password("unused-test-password").roles(role).build();
+        when(tokens.validateToken(token)).thenReturn(claims);
+        when(userDetails.loadUserByUsername(email)).thenReturn(details);
+    }
+
+    private MockHttpServletRequestBuilder mutation(HttpMethod method, String path, String token, String body) throws Exception {
+        MvcResult csrf = mvc.perform(get("/api/v1/auth/csrf")).andExpect(status().isOk()).andReturn();
+        JsonNode payload = json.readTree(csrf.getResponse().getContentAsString());
+        Cookie cookie = csrf.getResponse().getCookie("XSRF-TOKEN");
+        assertThat(cookie).isNotNull();
+        MockHttpServletRequestBuilder request = MockMvcRequestBuilders.request(method, path).cookie(cookie)
+                .header(payload.get("headerName").asString(), payload.get("token").asString())
+                .contentType(MediaType.APPLICATION_JSON).content(body);
+        if (!token.isEmpty()) request.header("Authorization", "Bearer " + token);
+        return request;
+    }
+}

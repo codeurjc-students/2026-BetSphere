@@ -11,16 +11,20 @@ import es.codeurjc.betsphere.model.Team;
 import es.codeurjc.betsphere.model.Competition;
 import es.codeurjc.betsphere.repository.TeamRepository;
 import es.codeurjc.betsphere.repository.MatchRepository;
+import es.codeurjc.betsphere.repository.ExternalTeamReferenceRepository;
 
 @Service
 public class TeamService {
 
     private final TeamRepository teamRepository;
     private final MatchRepository matchRepository;
+    private final ExternalTeamReferenceRepository externalReferences;
 
-    public TeamService(TeamRepository teamRepository, MatchRepository matchRepository) {
+    public TeamService(TeamRepository teamRepository, MatchRepository matchRepository,
+            ExternalTeamReferenceRepository externalReferences) {
         this.teamRepository = teamRepository;
         this.matchRepository = matchRepository;
+        this.externalReferences = externalReferences;
     }
 
     public Page<Team> findAll(Pageable pageable) {
@@ -58,6 +62,8 @@ public class TeamService {
         if (matchRepository.existsByHomeTeamRef_IdOrAwayTeamRef_Id(id, id)) {
             throw new IllegalStateException("Cannot delete a team that participates in matches.");
         }
+
+        externalReferences.deleteByTeamId(id);
 
         // Competition owns the join table. Remove every association in this
         // transaction before deleting the team to keep the operation atomic.

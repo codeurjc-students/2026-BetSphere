@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import es.codeurjc.betsphere.model.Team;
 import es.codeurjc.betsphere.repository.MatchRepository;
+import es.codeurjc.betsphere.repository.ExternalTeamReferenceRepository;
 import es.codeurjc.betsphere.repository.TeamRepository;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -20,7 +21,7 @@ class TeamServiceTest {
     void rejectsAnUnknownTeam() {
         var teams = mock(TeamRepository.class);
         when(teams.findById(99L)).thenReturn(Optional.empty());
-        var service = new TeamService(teams, mock(MatchRepository.class));
+        TeamService service = new TeamService(teams, mock(MatchRepository.class), mock(ExternalTeamReferenceRepository.class));
 
         assertThatThrownBy(() -> service.findById(99L))
                 .isInstanceOf(NoSuchElementException.class)
@@ -35,7 +36,7 @@ class TeamServiceTest {
         when(teams.findById(12L)).thenReturn(Optional.of(team));
         when(matches.existsByHomeTeamRef_IdOrAwayTeamRef_Id(12L, 12L)).thenReturn(true);
 
-        assertThatThrownBy(() -> new TeamService(teams, matches).delete(12L))
+        assertThatThrownBy(() -> new TeamService(teams, matches, mock(ExternalTeamReferenceRepository.class)).delete(12L))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Cannot delete a team that participates in matches.");
         Mockito.verify(teams, Mockito.never()).delete(team);

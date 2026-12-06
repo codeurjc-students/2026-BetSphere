@@ -1,0 +1,18 @@
+{
+  "filters": { "season": "2026" },
+  "resultSet": { "count": 1 },
+  "competition": { "id": 2014, "code": "PD", "name": "Primera Division" },
+  "matches": [
+    {
+      "id": 564770,
+      "utcDate": "2026-12-04T20:00:00Z",
+      "status": "TIMED",
+      "season": { "id": 9999, "startDate": "2026-08-15", "endDate": "2027-05-30" },
+      "area": { "name": "Spain" },
+      "homeTeam": { "id": 263, "name": "Deportivo Alaves", "shortName": "Alaves", "crest": "https://example.test/home.png" },
+      "awayTeam": { "id": 80, "name": "RCD Espanyol de Barcelona", "shortName": "Espanyol" },
+      "score": { "winner": null, "fullTime": { "home": null, "away": null } },
+      "referees": []
+    }
+  ]
+}
