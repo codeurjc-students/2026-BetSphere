@@ -74,13 +74,27 @@ it("loads match details for an anonymous visitor", async () => {
 
 it("selects the competition that contains the requested team", async () => {
   const selectedTeam = { id: 12, name: "Barcelona" };
-  const selectedCompetition = { id: 2, name: "La Liga", teams: [selectedTeam] };
+  const selectedCompetition = { id: 2, name: "La Liga", teams: [selectedTeam], matches: [] };
   const fetchMock = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json(selectedTeam))
-    .mockResolvedValueOnce(Response.json({ content: [{ id: 1, teams: [{ id: 13 }] }, selectedCompetition] }));
+    .mockResolvedValueOnce(Response.json({ content: [{ id: 1, teams: [{ id: 13 }], matches: [] }, selectedCompetition] }));
   vi.stubGlobal("fetch", fetchMock);
 
-  await expect(team("12")).resolves.toEqual({ team: selectedTeam, competition: selectedCompetition });
+  await expect(team("12")).resolves.toEqual({ team: selectedTeam, competition: selectedCompetition, matches: [] });
+});
+
+it("loads the team's saved matches by participant ID across competitions, including renamed teams", async () => {
+  const selectedTeam = { id: 12, name: "Local Barcelona" };
+  const homeMatch = { id: 101, homeTeamId: 12, awayTeamId: 13, homeTeam: "Old name" };
+  const awayMatch = { id: 102, homeTeamId: 14, awayTeamId: 12 };
+  const unrelated = { id: 103, homeTeamId: 14, awayTeamId: 13 };
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(selectedTeam))
+    .mockResolvedValueOnce(Response.json({ content: [
+      { id: 2, teams: [selectedTeam], matches: [homeMatch, unrelated] },
+      { id: 3, teams: [selectedTeam], matches: [awayMatch] },
+    ] })));
+  expect((await team("12")).matches).toEqual([homeMatch, awayMatch]);
 });
 
 it.each([

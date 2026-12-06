@@ -65,7 +65,8 @@ public class CompetitionImportService {
 
     @Transactional
     public TeamResolutionResult linkExistingTeam(Long competitionId, String externalTeamId, Long teamId) {
-        CompetitionMappingResult mapping = getMapping(competitionId);
-        return teams.linkExistingTeam(mapping.provider(), externalTeamId, teamId, competitionId);
+        ExternalCompetitionReference mapping = mappings.findByCompetitionIdForUpdate(competitionId)
+                .orElseThrow(() -> new NoSuchElementException("Competition has no external mapping."));
+        return teams.linkExistingTeam(mapping.getProvider(), externalTeamId, teamId, competitionId);
     }
 }

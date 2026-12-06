@@ -6,9 +6,15 @@ import es.codeurjc.betsphere.model.importing.CalendarImportIssue;
 import es.codeurjc.betsphere.model.importing.CalendarImportResult;
 import es.codeurjc.betsphere.model.importing.CompetitionMappingResult;
 import es.codeurjc.betsphere.model.importing.TeamResolutionResult;
+import es.codeurjc.betsphere.model.importing.MappingResetPreview;
 
 @Component
 public class CalendarImportRestMapper {
+
+    public MappingResetPreviewDTO toDTO(MappingResetPreview preview) {
+        return new MappingResetPreviewDTO(preview.competitionId(), preview.competitionName(), preview.provider().name(),
+                preview.competitionCode(), preview.confirmationToken(), preview.importedMatchIds(), preview.detachableTeams());
+    }
 
     public CompetitionMappingDTO toDTO(CompetitionMappingResult mapping) {
         return new CompetitionMappingDTO(mapping.competitionId(), mapping.provider().name(), mapping.competitionCode());

@@ -42,6 +42,7 @@ class ExternalReferenceDeletionIntegrationTest {
     @Autowired private MatchService matchService;
     @Autowired private TeamService teamService;
     @Autowired private CompetitionService competitionService;
+    @Autowired private es.codeurjc.betsphere.service.CompetitionMappingResetService mappingResets;
     @Autowired private MatchRepository matches;
     @Autowired private TeamRepository teams;
     @Autowired private CompetitionRepository competitions;
@@ -196,6 +197,87 @@ class ExternalReferenceDeletionIntegrationTest {
         matches.save(match);
         matchReferences.saveAndFlush(new ExternalMatchReference(FOOTBALL_DATA, 99001L, match));
         return match;
+    }
+
+    @Test
+    void connectionCleanupPreservesManualMatchesSharedTeamsAndOtherCompetitionReferences() {
+        Match imported = mappedMatch();
+        Competition competition = imported.getCompetition();
+        Team home = imported.getHomeTeamRef();
+        Team away = imported.getAwayTeamRef();
+        Team manualTeam = mappedTeam("Reset manual participant QA", "99003");
+        competition.getTeams().add(manualTeam);
+        Match manual = saveFixture(competition, home, manualTeam);
+        Competition other = mappedCompetition("Reset other league QA", "QA2");
+        other.getTeams().add(away); other.getTeams().add(manualTeam);
+        Match otherImported = saveFixture(other, away, manualTeam);
+        matchReferences.saveAndFlush(new ExternalMatchReference(FOOTBALL_DATA, 99002L, otherImported));
+        Long competitionId = competition.getId(); Long otherId = other.getId();
+        Long importedId = imported.getId(); Long manualId = manual.getId(); Long awayId = away.getId();
+        flushAndClear();
+
+        es.codeurjc.betsphere.model.importing.MappingResetPreview preview = mappingResets.preview(competitionId);
+        assertThat(preview.importedMatchIds()).containsExactly(importedId);
+        assertThat(preview.detachableTeams()).containsOnlyKeys(awayId);
+        mappingResets.reset(competitionId, preview.confirmationToken(), "QA1", java.util.List.of(awayId));
+        flushAndClear();
+
+        assertThat(matches.findById(importedId)).isEmpty();
+        assertThat(matches.findById(manualId)).isPresent();
+        assertThat(matchReferences.findByProviderAndExternalId(FOOTBALL_DATA, 99001L)).isEmpty();
+        assertThat(matchReferences.findByProviderAndExternalId(FOOTBALL_DATA, 99002L)).isPresent();
+        assertThat(competitionReferences.findByCompetitionId(competitionId)).isEmpty();
+        assertThat(competitionReferences.findByCompetitionId(otherId)).isPresent();
+        assertThat(competitions.findById(competitionId).orElseThrow().getTeams()).extracting(Team::getId).doesNotContain(awayId);
+        assertThat(competitions.findById(otherId).orElseThrow().getTeams()).extracting(Team::getId).contains(awayId);
+        assertThat(teams.findById(awayId)).isPresent();
+        assertThat(teamReferences.findByProviderAndTeamId(FOOTBALL_DATA, awayId)).isPresent();
+    }
+
+    @Test
+    void aNewManualFixtureInvalidatesTheCleanupBeforeAnyDeletion() {
+        Match imported = mappedMatch();
+        Long competitionId = imported.getCompetition().getId();
+        es.codeurjc.betsphere.model.importing.MappingResetPreview preview = mappingResets.preview(competitionId);
+        saveFixture(imported.getCompetition(), imported.getHomeTeamRef(), imported.getAwayTeamRef());
+        entityManager.flush();
+        assertThatThrownBy(() -> mappingResets.reset(competitionId, preview.confirmationToken(), "QA1", java.util.List.of()))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("changed");
+        assertThat(matches.findById(imported.getId())).isPresent();
+        assertThat(competitionReferences.findByCompetitionId(competitionId)).isPresent();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void rollbackRestoresTheWholeConnectionCleanup() {
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+        Match imported = transaction.execute(status -> mappedMatch());
+        Long matchId = imported.getId(); Long competitionId = imported.getCompetition().getId();
+        Long homeId = imported.getHomeTeamRef().getId(); Long awayId = imported.getAwayTeamRef().getId();
+        try {
+            assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+                es.codeurjc.betsphere.model.importing.MappingResetPreview preview = mappingResets.preview(competitionId);
+                mappingResets.reset(competitionId, preview.confirmationToken(), "QA1", java.util.List.of(homeId, awayId));
+                entityManager.flush();
+                throw new IllegalStateException("Simulated cleanup failure");
+            })).isInstanceOf(IllegalStateException.class).hasMessage("Simulated cleanup failure");
+            assertThat(matches.findById(matchId)).isPresent();
+            assertThat(matchReferences.findByMatchId(matchId)).isPresent();
+            assertThat(competitionReferences.findByCompetitionId(competitionId)).isPresent();
+            assertThat(competitions.findById(competitionId).orElseThrow().getTeams()).extracting(Team::getId).contains(homeId, awayId);
+        } finally {
+            transaction.executeWithoutResult(status -> {
+                matchService.delete(matchId);
+                teamService.delete(homeId); teamService.delete(awayId);
+                competitionService.delete(competitionId);
+            });
+        }
+    }
+
+    private Match saveFixture(Competition competition, Team home, Team away) {
+        Match match = new Match(home.getName(), away.getName(), LocalDateTime.of(2026, 12, 21, 20, 0), null, null, null, "SCHEDULED");
+        match.setCompetition(competition); match.setHomeTeamRef(home); match.setAwayTeamRef(away);
+        return matches.saveAndFlush(match);
     }
 
     private Competition mappedCompetition(String name, String code) {

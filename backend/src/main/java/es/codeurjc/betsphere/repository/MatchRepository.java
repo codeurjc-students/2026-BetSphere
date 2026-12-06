@@ -17,6 +17,10 @@ import jakarta.persistence.LockModeType;
 public interface MatchRepository extends JpaRepository<Match, Long> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from Match m where m.competition.id = :competitionId order by m.id")
+    List<Match> findByCompetitionIdForUpdate(@Param("competitionId") Long competitionId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from Match m where m.id = :id")
     Optional<Match> findByIdForUpdate(@Param("id") Long id);
 

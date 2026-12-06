@@ -112,7 +112,7 @@ class CompetitionImportServiceTest {
 
     @Test
     void explicitTeamLinkUsesTheProviderFromTheCompetitionMapping() {
-        when(mappings.findByCompetitionId(10L))
+        when(mappings.findByCompetitionIdForUpdate(10L))
                 .thenReturn(Optional.of(new ExternalCompetitionReference(FOOTBALL_DATA, "PD", competition)));
         TeamResolutionResult expected = new TeamResolutionResult(TeamResolutionStatus.LINKED, new Team(), List.of());
         when(teams.linkExistingTeam(FOOTBALL_DATA, "81", 20L, 10L)).thenReturn(expected);

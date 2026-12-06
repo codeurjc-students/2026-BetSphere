@@ -140,6 +140,31 @@ class CalendarImportWriterTest {
     }
 
     @Test
+    void retriesOnlyCreateTheFixtureAfterBothTeamIdentitiesHaveBeenConfirmed() {
+        when(teams.resolve(FOOTBALL_DATA, homeData, 10L))
+                .thenReturn(new TeamResolutionResult(TeamResolutionStatus.REVIEW_REQUIRED, null, List.of(home)));
+        when(teams.resolve(FOOTBALL_DATA, awayData, 10L))
+                .thenReturn(new TeamResolutionResult(TeamResolutionStatus.REVIEW_REQUIRED, null, List.of(away)));
+        assertThat(write(fixture(ExternalMatchStatus.SCHEDULED, null, null)).pending().getFirst().teams()).hasSize(2);
+
+        when(teams.resolve(FOOTBALL_DATA, homeData, 10L))
+                .thenReturn(new TeamResolutionResult(TeamResolutionStatus.LINKED, home, List.of()));
+        CalendarImportResult partlyResolved = write(fixture(ExternalMatchStatus.SCHEDULED, null, null));
+        assertThat(partlyResolved.pending().getFirst().teams()).extracting(review -> review.externalTeamId()).containsExactly("2");
+        verifyNoInteractions(matchService, references);
+
+        when(teams.resolve(FOOTBALL_DATA, awayData, 10L))
+                .thenReturn(new TeamResolutionResult(TeamResolutionStatus.LINKED, away, List.of()));
+        CalendarImportResult completed = write(fixture(ExternalMatchStatus.SCHEDULED, null, null));
+        assertThat(completed.created()).isEqualTo(1);
+        assertThat(completed.pending()).isEmpty();
+        ArgumentCaptor<Match> requested = ArgumentCaptor.forClass(Match.class);
+        verify(matchService).create(requested.capture(), eq(author));
+        assertThat(requested.getValue().getHomeTeamRef()).isSameAs(home);
+        assertThat(requested.getValue().getAwayTeamRef()).isSameAs(away);
+    }
+
+    @Test
     void providerStateOrScoreDoesNotOverwriteManualMatchOperations() {
         Match existing = existingMatch();
         existing.setGameStatus("PLAYING");

@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -32,6 +33,11 @@ public class CalendarImportExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, String>> conflictingWrite() {
         return ResponseEntity.status(409).body(Map.of("error", "An import reference conflicts with existing data. Refresh and retry."));
+    }
+
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, String>> concurrentWrite() {
+        return ResponseEntity.status(409).body(Map.of("error", "The competition is being modified. Refresh the cleanup preview and retry."));
     }
 
     @ExceptionHandler(FootballDataClientException.class)

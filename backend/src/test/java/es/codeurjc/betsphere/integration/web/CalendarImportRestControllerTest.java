@@ -43,6 +43,7 @@ import org.springframework.web.context.WebApplicationContext;
 import es.codeurjc.betsphere.client.footballdata.FootballDataClientException;
 import es.codeurjc.betsphere.controller.CalendarImportRestController;
 import es.codeurjc.betsphere.controller.LoginRestController;
+import es.codeurjc.betsphere.controller.WebController;
 import es.codeurjc.betsphere.dto.importing.CalendarImportRestMapper;
 import es.codeurjc.betsphere.model.Team;
 import es.codeurjc.betsphere.model.User;
@@ -60,15 +61,61 @@ import es.codeurjc.betsphere.security.jwt.UserLoginService;
 import es.codeurjc.betsphere.service.CalendarImportService;
 import es.codeurjc.betsphere.service.CompetitionImportService;
 import es.codeurjc.betsphere.service.UserService;
+import es.codeurjc.betsphere.service.CompetitionMappingResetService;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import jakarta.servlet.http.Cookie;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-@WebMvcTest({CalendarImportRestController.class, LoginRestController.class})
+@WebMvcTest({CalendarImportRestController.class, LoginRestController.class, WebController.class})
 @Import({SecurityConfig.class, CalendarImportRestMapper.class})
 class CalendarImportRestControllerTest {
+
+    @Test
+    void resetPreviewAndDeletionRequireAdministratorAndDeletionRequiresCsrf() throws Exception {
+        mvc.perform(get(BASE + "/mapping/reset-preview")).andExpect(status().isUnauthorized());
+        mvc.perform(get(BASE + "/mapping/reset-preview").header("Authorization", "Bearer user-token"))
+                .andExpect(status().isForbidden());
+        mvc.perform(mutation(HttpMethod.DELETE, BASE + "/mapping", "", "{}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(mutation(HttpMethod.DELETE, BASE + "/mapping", "user-token", "{}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(MockMvcRequestBuilders.delete(BASE + "/mapping").header("Authorization", "Bearer admin-token")
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(resets);
+    }
+
+    @Test
+    void administratorReviewsAndExplicitlyConfirmsAReset() throws Exception {
+        when(resets.preview(10L)).thenReturn(new es.codeurjc.betsphere.model.importing.MappingResetPreview(
+                10L, "Bundesliga", FOOTBALL_DATA, "SA", "confirmation", List.of(20L, 21L), java.util.Map.of(7L, "Optional team")));
+        mvc.perform(get(BASE + "/mapping/reset-preview").header("Authorization", "Bearer admin-token"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.competitionCode").value("SA"))
+                .andExpect(jsonPath("$.importedMatchIds.length()").value(2))
+                .andExpect(jsonPath("$.detachableTeams['7']").value("Optional team"));
+        mvc.perform(mutation(HttpMethod.DELETE, BASE + "/mapping", "admin-token",
+                "{\"confirmationToken\":\"confirmation\",\"confirmedCode\":\"SA\",\"detachTeamIds\":[7]}"))
+                .andExpect(status().isNoContent());
+        verify(resets).reset(10L, "confirmation", "SA", List.of(7L));
+    }
+
+    @Test
+    void staleCleanupReturnsConflictWithoutLeakingStorageDetails() throws Exception {
+        org.mockito.Mockito.doThrow(new IllegalStateException("The competition changed. Review again."))
+                .when(resets).reset(10L, "old", "SA", List.of());
+        mvc.perform(mutation(HttpMethod.DELETE, BASE + "/mapping", "admin-token",
+                "{\"confirmationToken\":\"old\",\"confirmedCode\":\"SA\",\"detachTeamIds\":[]}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value(containsString("changed")));
+    }
+
+    @Test
+    void directImportPageNavigationReachesTheSpaShellWithoutABearerHeader() throws Exception {
+        mvc.perform(get("/admin/imports"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl("/index.html"));
+    }
 
     private static final String BASE = "/api/v1/admin/imports/competitions/10";
     @Autowired private WebApplicationContext context;
@@ -76,6 +123,7 @@ class CalendarImportRestControllerTest {
     private MockMvc mvc;
     @MockitoBean private CompetitionImportService competitions;
     @MockitoBean private CalendarImportService calendars;
+    @MockitoBean private CompetitionMappingResetService resets;
     @MockitoBean private UserService users;
     @MockitoBean private JwtTokenProvider tokens;
     @MockitoBean private RepositoryUserDetailsService userDetails;

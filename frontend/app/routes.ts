@@ -13,6 +13,7 @@ export default [
     route("profile", "routes/profile.tsx"),
     route("history", "routes/history.tsx"),
     route("admin", "routes/admin.tsx"),
+    route("admin/imports", "routes/admin-imports.tsx"),
     route("admin/matches", "routes/admin-matches.tsx"),
     route("admin/matches/:id", "routes/admin-match.tsx"),
   ]),

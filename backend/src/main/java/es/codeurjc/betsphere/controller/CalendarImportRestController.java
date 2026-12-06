@@ -5,6 +5,7 @@ import java.security.Principal;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -26,6 +27,9 @@ import es.codeurjc.betsphere.model.importing.CompetitionMappingResult;
 import es.codeurjc.betsphere.service.CalendarImportService;
 import es.codeurjc.betsphere.service.CompetitionImportService;
 import es.codeurjc.betsphere.service.UserService;
+import es.codeurjc.betsphere.service.CompetitionMappingResetService;
+import es.codeurjc.betsphere.dto.importing.MappingResetPreviewDTO;
+import es.codeurjc.betsphere.dto.importing.MappingResetRequestDTO;
 
 /** Protected by the existing /api/v1/admin/** security rule, including CSRF on writes. */
 @RestController
@@ -36,13 +40,26 @@ public class CalendarImportRestController {
     private final CalendarImportService calendars;
     private final UserService users;
     private final CalendarImportRestMapper mapper;
+    private final CompetitionMappingResetService resets;
 
     public CalendarImportRestController(CompetitionImportService competitions, CalendarImportService calendars,
-            UserService users, CalendarImportRestMapper mapper) {
+            UserService users, CalendarImportRestMapper mapper, CompetitionMappingResetService resets) {
         this.competitions = competitions;
         this.calendars = calendars;
         this.users = users;
         this.mapper = mapper;
+        this.resets = resets;
+    }
+
+    @GetMapping("/{competitionId}/mapping/reset-preview")
+    public ResponseEntity<MappingResetPreviewDTO> previewReset(@PathVariable Long competitionId) {
+        return ResponseEntity.ok(mapper.toDTO(resets.preview(competitionId)));
+    }
+
+    @DeleteMapping("/{competitionId}/mapping")
+    public ResponseEntity<Void> resetMapping(@PathVariable Long competitionId, @RequestBody MappingResetRequestDTO request) {
+        resets.reset(competitionId, request.confirmationToken(), request.confirmedCode(), request.detachTeamIds());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{competitionId}/mapping")

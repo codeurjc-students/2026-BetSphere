@@ -2,17 +2,20 @@ import { Link } from "react-router";
 import type { Route } from "./+types/team";
 import { getTeam } from "../services/team-service";
 import { getCompetitions } from "../services/competition-service";
+import FixtureExplorer from "../components/FixtureExplorer";
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
   const id = Number(params.id);
   if (!Number.isInteger(id) || id <= 0) throw new Response("Invalid team id", { status: 400 });
   const [team, competitions] = await Promise.all([getTeam(id), getCompetitions()]);
   const competition = competitions.find((row) => row.teams.some((entry) => entry.id === id));
-  return { team, competition };
+  const matches = competitions.flatMap((row) => row.matches)
+    .filter((match) => match.homeTeamId === id || match.awayTeamId === id);
+  return { team, competition, matches };
 }
 
 export default function TeamPage({ loaderData: data }: Route.ComponentProps) {
-  const { team, competition } = data;
+  const { team, competition, matches = [] } = data;
   return (
     <main className="container-xl arena-page">
       <Link to={competition ? `/competition/${competition.id}` : "/"} className="back-link">{competition?.name ?? "Sports"}</Link>
@@ -51,6 +54,11 @@ export default function TeamPage({ loaderData: data }: Route.ComponentProps) {
           </div>
         ))}
         </div>
+      </section>
+      <section className="mt-5" aria-labelledby="team-calendar-title">
+        <div className="section-heading"><h2 className="section-title" id="team-calendar-title">Team calendar</h2></div>
+        <p className="muted">Saved fixtures across this team’s competitions. Use the filters to see upcoming matches or results.</p>
+        <FixtureExplorer key={team.id} matches={matches} initialFilter="All" />
       </section>
     </main>
   );
