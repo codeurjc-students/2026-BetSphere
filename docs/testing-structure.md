@@ -34,6 +34,14 @@ Se añadió `CalendarImportIntegrationTest#synchronizedResultPersistsOnTheImport
 
 Comando local del 08/12/2026, desde `backend`: `.\mvnw.cmd test '-Dtest=MatchSyncServiceTest,MatchSyncWriterTest,MatchServiceTest,FootballDataClientTest'`. Resultado: **92 pruebas correctas**, sin fallos, errores ni omisiones. La verificación con MySQL permanece pendiente por el bloqueo de Testcontainers descrito arriba; no se ha repetido en este bloque. Full CI y cobertura completa pendientes.
 
+## Endpoint de sincronización manual (P4-04, cuarto bloque)
+
+`CalendarImportRestControllerTest` incluye `MatchSyncRestController` con el filtro de seguridad real y el servicio simulado. Verifica rechazo de anónimo y usuario ordinario, CSRF obligatorio para el administrador, autor obtenido del principal aunque el JSON incluya datos falsificados, informe por partido mediante DTO, selección ausente, JSON mal formado, lista vacía, errores de dominio y traducción de fallos HTTP del proveedor. No consulta la API externa ni requiere MySQL.
+
+Comando local del 08/12/2026 desde `backend`: `.\mvnw.cmd test '-Dtest=CalendarImportRestControllerTest,MatchSyncServiceTest,MatchSyncWriterTest,MatchServiceTest,FootballDataClientTest'`. Resultado: **118 pruebas correctas**, sin fallos, errores ni omisiones (26 de controladores de importación/sincronización y 92 de cliente y servicios). Full CI, cobertura completa, persistencia real y ejecución manual contra el proveedor siguen pendientes.
+
+Tras renombrar el manejador compartido a `ImportExceptionHandler`, se repitió `CalendarImportRestControllerTest`: **26 pruebas correctas**, sin fallos, errores ni omisiones. `clean` no pudo borrar `target/classes` por un bloqueo local; se usó `.\mvnw.cmd -f verification-import-handler.pom.xml test '-Dtest=CalendarImportRestControllerTest'` con una copia temporal del POM que solo cambió `build.directory` a `target/import-handler-check`. Así se recompiló sin reutilizar la clase anterior. El POM temporal se retiró al terminar.
+
 ## Referencias externas (P4-03, en desarrollo)
 
 | Suite | Comportamiento que verifica |
