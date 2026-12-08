@@ -10,6 +10,17 @@ import es.codeurjc.betsphere.model.importing.ExternalTeamData;
 /** Provider-specific translation, kept outside the import business service. */
 public class FootballDataMapper {
 
+    public ExternalMatchData toMatchData(FootballDataMatchResponse match) {
+        if (match == null || match.competition() == null || match.competition().code() == null
+                || !match.competition().code().matches("[A-Z0-9]{1,100}")
+                || match.season() == null || match.season().startDate() == null
+                || match.season().startDate().getYear() < 1000
+                || match.season().startDate().getYear() > 9999) {
+            throw invalidResponse();
+        }
+        return toMatchData(match, match.competition().code(), match.season().startDate().getYear());
+    }
+
     public ExternalMatchData toMatchData(FootballDataMatchResponse match, String competitionCode, int season) {
         if (match == null || match.id() == null || match.id() <= 0
                 || match.season() == null || match.season().startDate() == null
@@ -60,6 +71,6 @@ public class FootballDataMapper {
     }
 
     private FootballDataClientException invalidResponse() {
-        return new FootballDataClientException("Football-Data returned an incomplete or inconsistent calendar.", null);
+        return new FootballDataClientException("Football-Data returned incomplete or inconsistent match data.", null);
     }
 }

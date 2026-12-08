@@ -171,6 +171,14 @@ El cliente usa `RestClient`, disponible en las dependencias actuales de Spring, 
 
 La variable privada `FOOTBALL_DATA_TOKEN` se carga desde el `.env` de la raíz del proyecto (también al arrancar desde `backend`) o desde el entorno del proceso. Un `.env` del directorio de arranque tiene prioridad sobre el del directorio padre. Compose la pasa explícitamente al contenedor de la aplicación y se envía en `X-Auth-Token`. Su entrada está vacía en `backend/.env.template`. Sin token, la aplicación puede arrancar, pero `fetchCalendar` falla antes de enviar una petición. La integración no registra la credencial ni propaga cuerpos de error del proveedor. Distingue HTTP 401, 403, 404 y 429 de los demás errores; no realiza reintentos automáticos ni consulta periódica en este bloque. Tampoco guarda el calendario ni expone endpoints REST.
 
+#### Sincronización manual de un partido importado (P4-04, en desarrollo)
+
+`MatchSyncService.synchronize(matchId, author)` resuelve el ID externo guardado y consulta `FootballDataClient.fetchMatches`. Se ejecuta con `NOT_SUPPORTED`: la petición HTTP no mantiene una transacción de base de datos. Una respuesta vacía devuelve `MISSING_FROM_FEED` sin escribir. Los errores del proveedor se propagan sin llamar al guardado.
+
+`MatchSyncWriter` abre la fase transaccional, bloquea el partido y vuelve a comprobar la identidad de su referencia, el proveedor, la competición y ambos participantes. Conserva la fecha, los participantes y las cuotas locales. Reutiliza `MatchService.update` para validar y aplicar el estado y el marcador juntos, con la autoría del administrador que solicitó la operación. Devuelve `UPDATED`, `UNCHANGED`, `INCOMPLETE_SCORE` o `UNSUPPORTED_STATUS`; los dos últimos conservan el estado anterior. `SUSPENDED` y `AWARDED` no se convierten en resultados finales. Repetir datos idénticos no cambia la fecha ni la autoría de modificación.
+
+Este bloque solo proporciona la operación Java y sus comprobaciones. Todavía no expone endpoint o botón, no programa consultas, ni incorpora pausa, reanudación o metadatos de frescura. No representa todavía la implementación completa de #149.
+
 #### Importación manual de calendario
 
 `CalendarImportRestController` llama a `CalendarImportService.importCalendar(competitionId, season, author)`. Obtiene `author` desde el principal autenticado mediante `UserService`, como ya ocurre en las operaciones de partidos; nunca del JSON enviado por el usuario. La regla de Spring Security para `/api/v1/admin/**` exige administrador y mantiene CSRF en las escrituras. El servicio exige una cuenta identificada y una competición de fútbol vinculada a Football-Data antes de contactar con el proveedor.

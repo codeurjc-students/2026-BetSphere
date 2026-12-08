@@ -1,0 +1,156 @@
+package es.codeurjc.betsphere.unit.service;
+
+import static es.codeurjc.betsphere.model.SportsDataProvider.FOOTBALL_DATA;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+import java.time.*;
+import java.util.Optional;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import es.codeurjc.betsphere.model.*;
+import es.codeurjc.betsphere.model.importing.*;
+import es.codeurjc.betsphere.repository.*;
+import es.codeurjc.betsphere.service.*;
+
+class MatchSyncWriterTest {
+    private final MatchRepository matches = mock(MatchRepository.class);
+    private final ExternalMatchReferenceRepository references = mock(ExternalMatchReferenceRepository.class);
+    private final ExternalCompetitionReferenceRepository competitions = mock(ExternalCompetitionReferenceRepository.class);
+    private final ExternalTeamReferenceRepository teams = mock(ExternalTeamReferenceRepository.class);
+    private final TeamRepository localTeams = mock(TeamRepository.class);
+    private final CompetitionRepository localCompetitions = mock(CompetitionRepository.class);
+    private final Clock clock = Clock.fixed(Instant.parse("2026-12-08T12:00:00Z"), ZoneOffset.UTC);
+    private final MatchService domain = new MatchService(matches, localTeams, localCompetitions, clock, references);
+    private final MatchSyncWriter writer = new MatchSyncWriter(matches, references, competitions, teams, domain);
+    private final User author = new User();
+    private Match match;
+
+    @BeforeEach
+    void setUp() {
+        author.setId(1L);
+        author.setUsername("admin");
+        Sport sport = new Sport("Football", null);
+        sport.setScoreRule(ScoreRule.FOOTBALL);
+        Competition competition = new Competition("La Liga", "Spain", sport, null);
+        competition.setId(20L);
+        Team home = new Team(); home.setId(30L); home.setName("Home");
+        Team away = new Team(); away.setId(40L); away.setName("Away");
+        competition.getTeams().add(home); competition.getTeams().add(away);
+        match = new Match("Home", "Away", LocalDateTime.of(2026, 12, 8, 20, 0), 2.4, 3.2, 4.1, "SCHEDULED");
+        match.setId(10L); match.setCompetition(competition); match.setHomeTeamRef(home); match.setAwayTeamRef(away);
+        when(matches.findByIdForUpdate(10L)).thenReturn(Optional.of(match));
+        when(matches.save(any())).thenAnswer(call -> call.getArgument(0));
+        when(references.findByMatchId(10L)).thenReturn(Optional.of(new ExternalMatchReference(FOOTBALL_DATA, 700L, match)));
+        when(competitions.findByCompetitionId(20L)).thenReturn(Optional.of(new ExternalCompetitionReference(FOOTBALL_DATA, "PD", competition)));
+        when(teams.findByProviderAndTeamId(FOOTBALL_DATA, 30L)).thenReturn(Optional.of(new ExternalTeamReference(FOOTBALL_DATA, "301", home)));
+        when(teams.findByProviderAndTeamId(FOOTBALL_DATA, 40L)).thenReturn(Optional.of(new ExternalTeamReference(FOOTBALL_DATA, "401", away)));
+        when(localTeams.findById(30L)).thenReturn(Optional.of(home));
+        when(localTeams.findById(40L)).thenReturn(Optional.of(away));
+        when(localCompetitions.findById(20L)).thenReturn(Optional.of(competition));
+    }
+
+    @Test
+    void updatesTheSameMatchThroughPlayingAndFinishedWithoutChangingItsCalendarOrOdds() {
+        assertThat(sync(ExternalMatchStatus.PLAYING, 1, 0)).isEqualTo(MatchSyncOutcome.UPDATED);
+        assertThat(match.getGameStatus()).isEqualTo("PLAYING");
+        assertThat(match.getScore()).isEqualTo(MatchScore.totals(1, 0));
+        assertThat(sync(ExternalMatchStatus.FINISHED, 2, 1)).isEqualTo(MatchSyncOutcome.UPDATED);
+        assertThat(match.getGameStatus()).isEqualTo("FINISHED");
+        assertThat(match.getScore()).isEqualTo(MatchScore.totals(2, 1));
+        assertThat(match.getFinishedAt()).isEqualTo(LocalDateTime.now(clock));
+        assertThat(match.getId()).isEqualTo(10L);
+        assertThat(match.getMatchDate()).isEqualTo(LocalDateTime.of(2026, 12, 8, 20, 0));
+        assertThat(match.getHomeOdds()).isEqualTo(2.4);
+        assertThat(match.getDrawOdds()).isEqualTo(3.2);
+        assertThat(match.getAwayOdds()).isEqualTo(4.1);
+        assertThat(match.getLastModifiedBy()).isEqualTo("admin");
+        verify(references, never()).save(any());
+    }
+
+    @Test
+    void canReceiveTheFinalResultWithoutHavingObservedTheLiveMatch() {
+        assertThat(sync(ExternalMatchStatus.FINISHED, 0, 0)).isEqualTo(MatchSyncOutcome.UPDATED);
+        assertThat(match.getScore()).isEqualTo(MatchScore.totals(0, 0));
+    }
+
+    @Test
+    void repeatedDataDoesNotChangeTheModificationTimeOrWriteAgain() {
+        sync(ExternalMatchStatus.FINISHED, 2, 1);
+        LocalDateTime modified = match.getLastModifiedAt();
+        clearInvocations(matches);
+        assertThat(sync(ExternalMatchStatus.FINISHED, 2, 1)).isEqualTo(MatchSyncOutcome.UNCHANGED);
+        assertThat(match.getLastModifiedAt()).isEqualTo(modified);
+        verify(matches, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ExternalMatchStatus.class, names = {"PLAYING", "FINISHED"})
+    void incompleteScoresCannotEraseTheLastScoreOrFinishTheMatch(ExternalMatchStatus status) {
+        match.setGameStatus("PLAYING"); match.setScore(MatchScore.totals(1, 0));
+        assertThat(sync(status, 2, null)).isEqualTo(MatchSyncOutcome.INCOMPLETE_SCORE);
+        assertThat(match.getGameStatus()).isEqualTo("PLAYING");
+        assertThat(match.getScore()).isEqualTo(MatchScore.totals(1, 0));
+        assertThat(match.getFinishedAt()).isNull();
+        verify(matches, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ExternalMatchStatus.class, names = {"SUSPENDED", "AWARDED"})
+    void unsupportedStatesLeaveTheMatchUntouched(ExternalMatchStatus status) {
+        assertThat(sync(status, 2, 1)).isEqualTo(MatchSyncOutcome.UNSUPPORTED_STATUS);
+        assertThat(match.getGameStatus()).isEqualTo("SCHEDULED");
+        verify(matches, never()).save(any());
+    }
+
+    @Test
+    void rejectsARegressiveStateWithoutChangingTheFinalScore() {
+        match.setGameStatus("FINISHED"); match.setScore(MatchScore.totals(2, 1));
+        assertThatThrownBy(() -> sync(ExternalMatchStatus.PLAYING, 1, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(match.getGameStatus()).isEqualTo("FINISHED");
+        assertThat(match.getScore()).isEqualTo(MatchScore.totals(2, 1));
+        verify(matches, never()).save(any());
+    }
+
+    @Test
+    void rejectsAChangedMappingAndWrongParticipantsBeforeWriting() {
+        assertThatThrownBy(() -> writer.write(10L, 999L, fixture(ExternalMatchStatus.PLAYING, 1, 0), author))
+                .isInstanceOf(IllegalStateException.class);
+        when(teams.findByProviderAndTeamId(FOOTBALL_DATA, 30L)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> sync(ExternalMatchStatus.PLAYING, 1, 0)).isInstanceOf(IllegalStateException.class);
+        assertThat(match.getGameStatus()).isEqualTo("SCHEDULED");
+        verify(matches, never()).save(any());
+    }
+
+    @Test
+    void rejectsAnotherCompetitionOrSportBeforeWriting() {
+        when(competitions.findByCompetitionId(20L)).thenReturn(Optional.of(new ExternalCompetitionReference(FOOTBALL_DATA, "PL", match.getCompetition())));
+        assertThatThrownBy(() -> sync(ExternalMatchStatus.PLAYING, 1, 0)).isInstanceOf(IllegalStateException.class);
+        match.getCompetition().getSport().setScoreRule(ScoreRule.TENNIS);
+        assertThatThrownBy(() -> sync(ExternalMatchStatus.PLAYING, 1, 0)).isInstanceOf(IllegalArgumentException.class);
+        verify(matches, never()).save(any());
+    }
+
+    @Test
+    void rejectsNegativeScoresAndMissingAuthorWithoutChangingTheMatch() {
+        assertThatThrownBy(() -> sync(ExternalMatchStatus.PLAYING, -1, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> writer.write(10L, null, fixture(ExternalMatchStatus.PLAYING, 1, 0), null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(match.getGameStatus()).isEqualTo("SCHEDULED");
+        verify(matches, never()).save(any());
+    }
+
+    private MatchSyncOutcome sync(ExternalMatchStatus status, Integer home, Integer away) {
+        return writer.write(10L, null, fixture(status, home, away), author).outcome();
+    }
+
+    private ExternalMatchData fixture(ExternalMatchStatus status, Integer home, Integer away) {
+        return new ExternalMatchData(700L, "PD", 2026, Instant.parse("2026-12-08T20:00:00Z"), status,
+                new ExternalTeamData("301", "Home", null, null), new ExternalTeamData("401", "Away", null, null), home, away);
+    }
+}

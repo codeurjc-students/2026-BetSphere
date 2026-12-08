@@ -22,6 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import es.codeurjc.betsphere.model.Competition;
 import es.codeurjc.betsphere.model.ExternalCompetitionReference;
+import es.codeurjc.betsphere.model.ExternalMatchReference;
 import es.codeurjc.betsphere.model.Match;
 import es.codeurjc.betsphere.model.Team;
 import es.codeurjc.betsphere.model.User;
@@ -58,6 +59,39 @@ class CalendarImportIntegrationTest {
     @Autowired private PlatformTransactionManager transactions;
     @Autowired private EntityManager entityManager;
     @MockitoSpyBean private MatchService matchService;
+    @Autowired private es.codeurjc.betsphere.service.MatchSyncWriter syncWriter;
+
+    @Test
+    void synchronizedResultPersistsOnTheImportedMatchAndRepeatedDataDoesNotChangeItsAuthor() {
+        ExternalCompetitionReference mapping = mapping("Sync identity QA");
+        ExternalMatchData scheduled = fixture("Sync home QA", "Sync away QA");
+        writer.write(mapping.getCompetition().getId(), mapping.getId(), 2026, List.of(scheduled), author(1L));
+        entityManager.flush();
+        entityManager.clear();
+        ExternalMatchReference reference = matchReferences.findByProviderAndExternalId(FOOTBALL_DATA, scheduled.externalId()).orElseThrow();
+        Long matchId = reference.getMatch().getId();
+        Long referenceId = reference.getId();
+        long count = matches.count();
+        ExternalMatchData finished = new ExternalMatchData(scheduled.externalId(), "PD", 2026, scheduled.kickoff(),
+                ExternalMatchStatus.FINISHED, scheduled.homeTeam(), scheduled.awayTeam(), 2, 1);
+
+        assertThat(syncWriter.write(matchId, referenceId, finished, author(2L)).outcome())
+                .isEqualTo(es.codeurjc.betsphere.model.importing.MatchSyncOutcome.UPDATED);
+        entityManager.flush();
+        entityManager.clear();
+        Match stored = matches.findById(matchId).orElseThrow();
+        assertThat(stored.getGameStatus()).isEqualTo("FINISHED");
+        assertThat(stored.getScore()).isEqualTo(es.codeurjc.betsphere.model.MatchScore.totals(2, 1));
+        assertThat(stored.getLastModifiedById()).isEqualTo(2L);
+        assertThat(stored.getFinishedAt()).isNotNull();
+        assertThat(matches.count()).isEqualTo(count);
+        assertThat(matchReferences.findByMatchId(matchId).orElseThrow().getId()).isEqualTo(referenceId);
+        assertThat(syncWriter.write(matchId, referenceId, finished, author(3L)).outcome())
+                .isEqualTo(es.codeurjc.betsphere.model.importing.MatchSyncOutcome.UNCHANGED);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(matches.findById(matchId).orElseThrow().getLastModifiedById()).isEqualTo(2L);
+    }
 
     @Test
     void repeatedCalendarAndChangedKickoffKeepTheSameLocalIdentitiesAndOdds() {

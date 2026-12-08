@@ -14,6 +14,20 @@ Las pruebas HTTP del catálogo tienen clases dedicadas a deportes, competiciones
 
 Las dos suites de navegador comparten el arranque de Chrome, Vite, Spring, MySQL y el almacenamiento compatible con S3 mediante `support/BrowserTestSupport.java`. En la E2E de UI el test entra por una interacción como pulsar un botón. En la integración cliente–API el test invoca una función TypeScript y verifica su comunicación con el servidor. Una E2E HTTP también puede verificar que un efecto de la petición se ha persistido. Las integraciones servidor–BD entran directamente por Java.
 
+## Consulta de marcadores por IDs (P4-04, primer bloque)
+
+`FootballDataClientTest` cubre `fetchMatches(ids)` con HTTP simulado: consulta agrupada con IDs únicos, respuesta desordenada de distintas competiciones y temporadas, traducción de estados y marcadores, resultados vacíos o parciales, IDs no solicitados o repetidos, datos inválidos y errores HTTP o de conexión. Los marcadores desconocidos permanecen nulos. Esta capa solo consulta y traduce; todavía no actualiza partidos ni programa consultas periódicas.
+
+Verificación local del 08/12/2026, desde `backend`: `.\mvnw.cmd test '-Dtest=FootballDataClientTest'`. Resultado: **57 pruebas correctas**, sin errores, fallos ni omisiones, incluyendo la regresión del cliente de calendario. Se compiló con el JDK 23 local y destino Java 21. No se consultó al proveedor real ni se ejecutaron Full CI o la comprobación completa de cobertura.
+
+## Guardado de la sincronización manual (P4-04, segundo bloque)
+
+`MatchSyncServiceTest` comprueba la resolución del ID externo, el orden consulta/guardado, la respuesta vacía, errores del proveedor y rechazo de solicitudes inválidas sin HTTP. `MatchSyncWriterTest` utiliza el `MatchService` real con repositorios simulados para comprobar el avance a directo y final, el resultado final sin haber observado el directo, idempotencia, conservación de cuotas y fecha, protección ante marcadores incompletos, estados no soportados, regresiones y conflictos de identidad.
+
+Comando local del 08/12/2026, desde `backend`: `.\mvnw.cmd test '-Dtest=MatchSyncServiceTest,MatchSyncWriterTest,MatchServiceTest,FootballDataClientTest'`. Resultado: **85 pruebas correctas**, sin fallos, errores ni omisiones (15 de sincronización, 13 del dominio y 57 del cliente HTTP).
+
+Se añadió `CalendarImportIntegrationTest#synchronizedResultPersistsOnTheImportedMatchAndRepeatedDataDoesNotChangeItsAuthor` para verificar el guardado real, la identidad y la repetición sin alterar la autoría tras recargar desde MySQL. Comando: `.\mvnw.cmd test '-Dtest=CalendarImportIntegrationTest#synchronizedResultPersistsOnTheImportedMatchAndRepeatedDataDoesNotChangeItsAuthor'`. Compiló, pero la prueba quedó **bloqueada al inicializar Testcontainers**, que no encontró un entorno Docker válido, también al reintentar fuera del sandbox. La persistencia real, Full CI y la cobertura completa siguen pendientes. No se hicieron llamadas al proveedor real ni cambios en la base de datos de la aplicación.
+
 ## Referencias externas (P4-03, en desarrollo)
 
 | Suite | Comportamiento que verifica |

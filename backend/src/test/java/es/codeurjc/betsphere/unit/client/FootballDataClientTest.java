@@ -207,4 +207,130 @@ class FootballDataClientTest {
     private String calendarUrl() {
         return "https://api.football-data.org/v4/competitions/PD/matches?season=2026";
     }
+
+    @Test
+    void fetchesDistinctIdsInOneRequestAndReadsEachMatchesCompetitionAndSeason() {
+        String first = matchFixture();
+        String second = first.replace("564770", "564771").replace("\"PD\"", "\"PL\"")
+                .replace("2026-08-15", "2025-08-15");
+        server.expect(requestTo("https://api.football-data.org/v4/matches?ids=564770,564771"))
+                .andExpect(method(HttpMethod.GET)).andExpect(header("X-Auth-Token", "test-secret-token"))
+                .andRespond(withSuccess("{\"matches\":[" + second + "," + first + "]}", MediaType.APPLICATION_JSON));
+
+        List<ExternalMatchData> matches = client.fetchMatches(List.of(564770L, 564771L, 564770L));
+
+        assertThat(matches).extracting(ExternalMatchData::externalId).containsExactly(564771L, 564770L);
+        assertThat(matches.getFirst().competitionCode()).isEqualTo("PL");
+        assertThat(matches.getFirst().season()).isEqualTo(2025);
+        assertThat(matches.getLast().competitionCode()).isEqualTo("PD");
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"TIMED,SCHEDULED", "IN_PLAY,PLAYING", "PAUSED,PLAYING", "FINISHED,FINISHED",
+            "SUSPENDED,SUSPENDED", "AWARDED,AWARDED"})
+    void translatesPolledStatesAndScores(String status, ExternalMatchStatus expected) {
+        String fixture = matchFixture().replace("\"TIMED\"", "\"" + status + "\"")
+                .replace("\"home\": null, \"away\": null", "\"home\": 2, \"away\": 1");
+        expectMatches("{\"matches\":[" + fixture + "]}");
+
+        ExternalMatchData match = client.fetchMatches(List.of(564770L)).getFirst();
+
+        assertThat(match.status()).isEqualTo(expected);
+        assertThat(match.homeScore()).isEqualTo(2);
+        assertThat(match.awayScore()).isEqualTo(1);
+        server.verify();
+    }
+
+    @Test
+    void preservesUnknownScoresAndDoesNotInventMissingMatches() {
+        server.expect(requestTo("https://api.football-data.org/v4/matches?ids=564770,564771"))
+                .andRespond(withSuccess("{\"matches\":[" + matchFixture() + "]}", MediaType.APPLICATION_JSON));
+
+        List<ExternalMatchData> matches = client.fetchMatches(List.of(564770L, 564771L));
+
+        assertThat(matches).hasSize(1);
+        assertThat(matches.getFirst().homeScore()).isNull();
+        assertThat(matches.getFirst().awayScore()).isNull();
+        server.verify();
+    }
+
+    @Test
+    void acceptsAnEmptyFeedWithoutInventingAResult() {
+        expectMatches("{\"matches\":[]}");
+        assertThat(client.fetchMatches(List.of(564770L))).isEmpty();
+        server.verify();
+    }
+
+    @Test
+    void skipsEmptySelectionsAndRejectsInvalidIdsBeforeSendingARequest() {
+        assertThat(client.fetchMatches(List.of())).isEmpty();
+        assertThatThrownBy(() -> client.fetchMatches(null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> client.fetchMatches(List.of(0L))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> client.fetchMatches(List.of(-1L))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> client.fetchMatches(java.util.Arrays.asList(564770L, null)))
+                .isInstanceOf(IllegalArgumentException.class);
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "null", "not-json", "{\"matches\":null}"})
+    void rejectsUnreadableMatchLists(String body) {
+        expectMatches(body);
+        assertThatThrownBy(() -> client.fetchMatches(List.of(564770L))).isInstanceOf(FootballDataClientException.class);
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"unexpected-id", "duplicate-id", "missing-competition", "missing-season", "unknown-status", "negative-score"})
+    void rejectsInconsistentPolledMatchesWithoutReturningPartialData(String fault) {
+        String fixture = matchFixture();
+        String body = switch (fault) {
+            case "unexpected-id" -> fixture.replace("564770", "999999");
+            case "duplicate-id" -> fixture + "," + fixture;
+            case "missing-competition" -> fixture.replace("\"competition\":{\"code\":\"PD\"}", "\"competition\":null");
+            case "missing-season" -> fixture.replace("2026-08-15", "invalid-date");
+            case "unknown-status" -> fixture.replace("TIMED", "NEW_STATUS");
+            case "negative-score" -> fixture.replace("\"home\": null", "\"home\": -1");
+            default -> throw new IllegalArgumentException(fault);
+        };
+        expectMatches("{\"matches\":[" + body + "]}");
+        assertThatThrownBy(() -> client.fetchMatches(List.of(564770L))).isInstanceOf(FootballDataClientException.class);
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {401, 403, 404, 429, 500})
+    void reportsPollingFailuresWithoutLeakingDetailsOrRetrying(int status) {
+        server.expect(requestTo("https://api.football-data.org/v4/matches?ids=564770"))
+                .andRespond(withStatus(HttpStatusCode.valueOf(status)).body("test-secret-token"));
+        assertThatThrownBy(() -> client.fetchMatches(List.of(564770L)))
+                .isInstanceOfSatisfying(FootballDataClientException.class, exception -> {
+                    assertThat(exception.getHttpStatus()).isEqualTo(status);
+                    assertThat(exception.getMessage()).doesNotContain("test-secret-token");
+                    assertThat(exception.getCause()).isNull();
+                });
+        server.verify();
+    }
+
+    @Test
+    void reportsPollingTimeoutWithoutRetrying() {
+        server.expect(requestTo("https://api.football-data.org/v4/matches?ids=564770"))
+                .andRespond(withException(new SocketTimeoutException("test-secret-token")));
+        assertThatThrownBy(() -> client.fetchMatches(List.of(564770L)))
+                .isInstanceOf(FootballDataClientException.class)
+                .hasMessage("Football-Data could not be reached within the configured time limits.").hasNoCause();
+        server.verify();
+    }
+
+    private String matchFixture() {
+        return calendar.substring(calendar.indexOf("    {", calendar.indexOf("\"matches\"")),
+                calendar.lastIndexOf("\n  ]"))
+                .replace("\"id\": 564770", "\"id\": 564770, \"competition\":{\"code\":\"PD\"}");
+    }
+
+    private void expectMatches(String body) {
+        server.expect(requestTo("https://api.football-data.org/v4/matches?ids=564770"))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+    }
 }
