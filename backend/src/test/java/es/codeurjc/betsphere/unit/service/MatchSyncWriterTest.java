@@ -169,7 +169,7 @@ class MatchSyncWriterTest {
         assertThat(match.getScore()).isEqualTo(MatchScore.totals(3, 2));
         assertThat(reference.getLastSuccessfulSyncAt()).isEqualTo(previousSync);
         verify(matches, never()).save(any());
-        MatchSyncControlService controls = new MatchSyncControlService(matches, references);
+        MatchSyncControlService controls = new MatchSyncControlService(matches, references, clock, "PT5M");
         controls.setPaused(10L, false);
         assertThat(sync(ExternalMatchStatus.PLAYING, 1, 0)).isEqualTo(MatchSyncOutcome.UPDATED);
         assertThat(match.getScore()).isEqualTo(MatchScore.totals(1, 0));

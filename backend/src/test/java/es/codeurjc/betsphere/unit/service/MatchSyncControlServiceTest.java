@@ -21,7 +21,9 @@ import es.codeurjc.betsphere.service.MatchSyncControlService;
 class MatchSyncControlServiceTest {
     private final MatchRepository matches = mock(MatchRepository.class);
     private final ExternalMatchReferenceRepository references = mock(ExternalMatchReferenceRepository.class);
-    private final MatchSyncControlService service = new MatchSyncControlService(matches, references);
+    private final java.time.Instant now = java.time.Instant.parse("2026-12-08T12:00:00Z");
+    private final MatchSyncControlService service = new MatchSyncControlService(matches, references,
+            java.time.Clock.fixed(now, java.time.ZoneOffset.UTC), "PT5M");
     private final Match match = new Match();
     private final ExternalMatchReference reference = new ExternalMatchReference(FOOTBALL_DATA, 700L, match);
 
@@ -35,6 +37,7 @@ class MatchSyncControlServiceTest {
     void readsTheDefaultWithoutLockingOrWriting() {
         assertThat(service.getControl(10L).paused()).isFalse();
         assertThat(service.getControl(10L).lastSuccessfulSyncAt()).isNull();
+        assertThat(service.getControl(10L).stale()).isTrue();
         verifyNoInteractions(matches);
         verify(references, never()).save(reference);
     }
@@ -73,5 +76,20 @@ class MatchSyncControlServiceTest {
         when(references.findByMatchId(10L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.setPaused(10L, true)).isInstanceOf(NoSuchElementException.class);
         verify(references, never()).save(reference);
+    }
+
+    @Test
+    void distinguishesFreshMissingExpiredPausedAndFinalDataWithoutCallingTheProvider() {
+        match.setGameStatus("PLAYING");
+        reference.setLastSuccessfulSyncAt(now.minusSeconds(299));
+        assertThat(service.getIfImported(10L).stale()).isFalse();
+        assertThat(service.getIfImported(10L).provider()).isEqualTo("FOOTBALL_DATA");
+        reference.setLastSuccessfulSyncAt(now.minusSeconds(300));
+        assertThat(service.getIfImported(10L).stale()).isTrue();
+        match.setGameStatus("FINISHED");
+        assertThat(service.getIfImported(10L).stale()).isFalse();
+        reference.setSyncPaused(true);
+        assertThat(service.getIfImported(10L).stale()).isTrue();
+        assertThat(service.getIfImported(99L)).isNull();
     }
 }

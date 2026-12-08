@@ -1,6 +1,10 @@
 package es.codeurjc.betsphere.service;
 
 import java.util.NoSuchElementException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import org.springframework.beans.factory.annotation.Value;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,16 +19,39 @@ import es.codeurjc.betsphere.repository.MatchRepository;
 public class MatchSyncControlService {
     private final MatchRepository matches;
     private final ExternalMatchReferenceRepository references;
+    private final Clock clock;
+    private final Duration staleAfter;
 
-    public MatchSyncControlService(MatchRepository matches, ExternalMatchReferenceRepository references) {
+    public MatchSyncControlService(MatchRepository matches, ExternalMatchReferenceRepository references,
+            Clock clock, @Value("${betsphere.sync.stale-after:PT5M}") String staleAfter) {
         this.matches = matches;
         this.references = references;
+        this.clock = clock;
+        this.staleAfter = Duration.parse(staleAfter);
+        if (this.staleAfter.isNegative() || this.staleAfter.isZero()) {
+            throw new IllegalArgumentException("The synchronization freshness threshold must be positive.");
+        }
     }
 
     @Transactional(readOnly = true)
     public MatchSyncControl getControl(Long matchId) {
         ExternalMatchReference reference = getReference(matchId);
-        return new MatchSyncControl(matchId, reference.isSyncPaused(), reference.getLastSuccessfulSyncAt());
+        return describe(matchId, reference);
+    }
+
+    /** Public match details can also describe manually maintained matches, which have no feed. */
+    @Transactional(readOnly = true)
+    public MatchSyncControl getIfImported(Long matchId) {
+        return references.findByMatchId(matchId).map(reference -> describe(matchId, reference)).orElse(null);
+    }
+
+    private MatchSyncControl describe(Long matchId, ExternalMatchReference reference) {
+        Instant refreshedAt = reference.getLastSuccessfulSyncAt();
+        String status = reference.getMatch().getGameStatus();
+        boolean terminal = "FINISHED".equals(status) || "CANCELLED".equals(status);
+        boolean stale = reference.isSyncPaused() || refreshedAt == null
+                || (!terminal && !refreshedAt.isAfter(clock.instant().minus(staleAfter)));
+        return new MatchSyncControl(matchId, reference.isSyncPaused(), refreshedAt, reference.getProvider().name(), stale);
     }
 
     @Transactional
@@ -38,7 +65,7 @@ public class MatchSyncControlService {
             references.save(reference);
         }
         // Resuming only enables future synchronization; it does not fetch or modify the score.
-        return new MatchSyncControl(matchId, reference.isSyncPaused(), reference.getLastSuccessfulSyncAt());
+        return describe(matchId, reference);
     }
 
     private ExternalMatchReference getReference(Long matchId) {

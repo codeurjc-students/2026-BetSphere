@@ -1938,6 +1938,29 @@ components:
           type: "string"
         competition:
           $ref: "#/components/schemas/CompetitionSummaryDTO"
+        synchronization:
+          nullable: true
+          description: "Provider freshness metadata, or null for a manually maintained match."
+          allOf:
+            - $ref: "#/components/schemas/MatchSyncControlDTO"
+    MatchSyncControlDTO:
+      type: "object"
+      properties:
+        matchId:
+          type: "integer"
+          format: "int64"
+        provider:
+          type: "string"
+          enum: ["FOOTBALL_DATA"]
+        paused:
+          type: "boolean"
+        lastSuccessfulSyncAt:
+          type: "string"
+          format: "date-time"
+          nullable: true
+        stale:
+          type: "boolean"
+          description: "True when paused, never synchronized or an active feed exceeds the configured freshness threshold. Confirmed final results do not expire."
     CompetitionDTO:
       type: "object"
       properties:

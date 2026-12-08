@@ -8,6 +8,8 @@ import org.mapstruct.Mapping;
 
 import es.codeurjc.betsphere.model.Match;
 import es.codeurjc.betsphere.model.MatchScore;
+import es.codeurjc.betsphere.dto.importing.MatchSyncControlDTO;
+import es.codeurjc.betsphere.model.importing.MatchSyncControl;
 
 @Mapper(componentModel = "spring")
 public interface MatchMapper {
@@ -30,7 +32,10 @@ public interface MatchMapper {
     @Mapping(target = "scoreRule", source = "competition.sport.scoreRule")
     @Mapping(target = "lastModifiedBy", expression = "java(administrator ? match.getLastModifiedBy() : null)")
     @Mapping(target = "lastModifiedAt", expression = "java(administrator ? match.getLastModifiedAt() : null)")
-    MatchDetailDTO toDetailDTO(Match match, @Context boolean administrator);
+    @Mapping(target = "synchronization", expression = "java(synchronization)")
+    MatchDetailDTO toDetailDTO(Match match, @Context boolean administrator, @Context MatchSyncControlDTO synchronization);
+
+    MatchSyncControlDTO toSynchronizationDTO(MatchSyncControl control);
 
     CompetitionSummaryDTO toSummaryDTO(es.codeurjc.betsphere.model.Competition competition);
 

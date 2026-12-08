@@ -1,5 +1,20 @@
 # Pruebas de BetSphere
 
+## Verificación local del backend de sincronización: 08/12/2026
+
+`MatchLifecycleApiE2ETest.publicMatchShowsFreshnessAndPreservesScoresThroughProviderFailurePauseAndResume` recorre HTTP y MySQL reales con respuestas controladas de Football-Data: partido manual sin fuente, marcador en directo, caducidad de la última sincronización, error 429 sin pérdida de datos, pausa, corrección manual, reanudación y resultado final. Sus nueve casos de clase pasaron. `MatchSyncControlServiceTest` comprueba además el límite exacto de cinco minutos y que un resultado final confirmado no caduque.
+
+- Backend seleccionado: **170 pruebas correctas**, con `.\mvnw.cmd -f verification-backend-final.pom.xml test '-Dtest=CalendarImportRestControllerTest,MatchSyncServiceTest,MatchSyncWriterTest,MatchSyncControlServiceTest,MatchServiceTest,FootballDataClientTest,FootballDataRequestBudgetTest,MatchSyncSchedulerTest,MatchSyncSchedulingConfigTest,CalendarImportWriterTest,CalendarImportServiceTest'`. La copia temporal del POM solo cambia `build.directory` a `target/backend-final-check` y se retira al terminar.
+- Frontend: `npm.cmd run test:coverage`, **161 pruebas en 30 archivos**, **82,83 % de líneas (772/932)**; `npm.cmd run build` correcto. Son comprobaciones de regresión; la interfaz de actualización en directo de #149 sigue pendiente.
+- Scripts de CI: `node --test .github/scripts/*.test.mjs`, **17 pruebas correctas**. OpenAPI YAML y el contrato JSON incrustado en HTML coinciden para los campos nuevos de sincronización.
+- Proveedor real: una consulta de solo lectura a `/v4/matches?ids=564770` devolvió el encuentro finalizado y su marcador 2–2. No se modificaron datos de la aplicación ni se midió el retraso de un partido en directo.
+- Regresión completa: `.\mvnw.cmd -f verification-backend-final.pom.xml clean verify` ejecutó **412 pruebas: 409 correctas y tres errores**, sin omisiones. Pasaron todas las pruebas de API, persistencia, contrato web y unidades, además de las 19 de integración cliente–API. En `BetSphereUiE2ETest` fallaron `registrationFormRejectsMinorAndAcceptsAdult` (clic interceptado), `reloadRestoresSessionAndInvalidCookieRedirectsToLogin` y `logoutFromHeaderPreventsAccessToProfile` (tiempos de espera). Se usó Chrome headless mediante anotaciones temporales, retiradas al terminar. No se acredita una regresión completa verde ni se atribuyen estos errores al entorno sin investigarlos.
+- Cobertura de esa ejecución: **87,05 % de líneas del backend (2340/2688)**. Como Surefire detuvo `verify`, se ejecutó después `.\mvnw.cmd -f verification-backend-final.pom.xml jacoco:report jacoco:check@check-coverage-threshold` sobre sus datos de cobertura; el umbral del 70 % pasó. Esta comprobación separada no convierte el `clean verify` fallido en correcto.
+
+Estas comprobaciones son locales. **Full CI sobre el commit publicado sigue pendiente.** La sincronización automática continúa desactivada por defecto; se habilita expresamente con `BETSPHERE_MATCH_SYNC_ENABLED=true`.
+
+## Estructura
+
 | Tipo | Carpeta | Punto de entrada y ejemplo |
 | --- | --- | --- |
 | E2E de API REST | `backend/src/test/java/es/codeurjc/betsphere/e2e/api/` | Petición HTTP con Rest Assured. `CompetitionApiE2ETest` comprueba la respuesta de la API de competiciones. |

@@ -156,14 +156,14 @@ class CalendarImportRestControllerTest {
     @Test
     void administratorCanReadPauseAndExplicitlyResumeWithoutSynchronizing() throws Exception {
         java.time.Instant syncedAt = java.time.Instant.parse("2026-12-08T12:00:00Z");
-        when(syncControls.getControl(10L)).thenReturn(new MatchSyncControl(10L, false, syncedAt));
+        when(syncControls.getControl(10L)).thenReturn(new MatchSyncControl(10L, false, syncedAt, "FOOTBALL_DATA", false));
         mvc.perform(get(SYNC_CONTROL).header("Authorization", "Bearer admin-token"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.paused").value(false))
                 .andExpect(jsonPath("$.lastSuccessfulSyncAt").value("2026-12-08T12:00:00Z"));
-        when(syncControls.setPaused(10L, true)).thenReturn(new MatchSyncControl(10L, true, syncedAt));
+        when(syncControls.setPaused(10L, true)).thenReturn(new MatchSyncControl(10L, true, syncedAt, "FOOTBALL_DATA", true));
         mvc.perform(mutation(HttpMethod.PUT, SYNC_CONTROL, "admin-token", "{\"paused\":true}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.matchId").value(10)).andExpect(jsonPath("$.paused").value(true));
-        when(syncControls.setPaused(10L, false)).thenReturn(new MatchSyncControl(10L, false, syncedAt));
+        when(syncControls.setPaused(10L, false)).thenReturn(new MatchSyncControl(10L, false, syncedAt, "FOOTBALL_DATA", false));
         mvc.perform(mutation(HttpMethod.PUT, SYNC_CONTROL, "admin-token", "{\"paused\":false}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.paused").value(false));
         verifyNoInteractions(synchronization);

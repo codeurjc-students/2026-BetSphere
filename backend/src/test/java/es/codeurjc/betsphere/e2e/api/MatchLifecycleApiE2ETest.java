@@ -8,6 +8,25 @@ import static org.hamcrest.Matchers.nullValue;
 
 import java.util.List;
 import java.util.Map;
+import java.time.Instant;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import es.codeurjc.betsphere.client.footballdata.FootballDataClient;
+import es.codeurjc.betsphere.client.footballdata.FootballDataClientException;
+import es.codeurjc.betsphere.model.Match;
+import es.codeurjc.betsphere.model.ExternalMatchReference;
+import es.codeurjc.betsphere.model.ExternalTeamReference;
+import es.codeurjc.betsphere.model.ExternalCompetitionReference;
+import es.codeurjc.betsphere.model.SportsDataProvider;
+import es.codeurjc.betsphere.model.importing.ExternalMatchData;
+import es.codeurjc.betsphere.model.importing.ExternalMatchStatus;
+import es.codeurjc.betsphere.model.importing.ExternalTeamData;
+import es.codeurjc.betsphere.repository.ExternalMatchReferenceRepository;
+import es.codeurjc.betsphere.repository.ExternalTeamReferenceRepository;
+import es.codeurjc.betsphere.repository.ExternalCompetitionReferenceRepository;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,6 +44,83 @@ import io.restassured.response.ValidatableResponse;
 @Import(MysqlTestConfiguration.class)
 @org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 class MatchLifecycleApiE2ETest {
+
+    @MockitoBean private FootballDataClient provider;
+    @Autowired private ExternalMatchReferenceRepository matchReferences;
+    @Autowired private ExternalTeamReferenceRepository teamReferences;
+    @Autowired private ExternalCompetitionReferenceRepository competitionReferences;
+    @Autowired private PlatformTransactionManager transactions;
+
+    @Test
+    void publicMatchShowsFreshnessAndPreservesScoresThroughProviderFailurePauseAndResume() {
+        String admin = token("admin@betsphere.com", "admin123");
+        int id = createMatch(admin, "La Liga", Map.of());
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+        try {
+            given().port(port).get("/api/v1/matches/{id}", id).then().statusCode(200)
+                    .body("synchronization", nullValue());
+            ExternalMatchData live = transaction.execute(status -> {
+                Match match = matches.findById((long) id).orElseThrow();
+                competitionReferences.findByCompetitionId(match.getCompetition().getId()).orElseGet(() ->
+                        competitionReferences.save(new ExternalCompetitionReference(SportsDataProvider.FOOTBALL_DATA, "PD", match.getCompetition())));
+                ExternalTeamReference home = teamReferences.findByProviderAndTeamId(SportsDataProvider.FOOTBALL_DATA, match.getHomeTeamRef().getId())
+                        .orElseGet(() -> teamReferences.save(new ExternalTeamReference(SportsDataProvider.FOOTBALL_DATA, "90001", match.getHomeTeamRef())));
+                ExternalTeamReference away = teamReferences.findByProviderAndTeamId(SportsDataProvider.FOOTBALL_DATA, match.getAwayTeamRef().getId())
+                        .orElseGet(() -> teamReferences.save(new ExternalTeamReference(SportsDataProvider.FOOTBALL_DATA, "90002", match.getAwayTeamRef())));
+                matchReferences.save(new ExternalMatchReference(SportsDataProvider.FOOTBALL_DATA, 990001L, match));
+                return new ExternalMatchData(990001L, "PD", 2030, Instant.parse("2030-06-01T16:00:00Z"), ExternalMatchStatus.PLAYING,
+                        new ExternalTeamData(home.getExternalId(), match.getHomeTeam(), null, null),
+                        new ExternalTeamData(away.getExternalId(), match.getAwayTeam(), null, null), 1, 0);
+            });
+            given().port(port).get("/api/v1/matches/{id}", id).then().statusCode(200)
+                    .body("synchronization.provider", equalTo("FOOTBALL_DATA"))
+                    .body("synchronization.stale", equalTo(true)).body("synchronization.lastSuccessfulSyncAt", nullValue());
+            org.mockito.Mockito.when(provider.fetchMatches(List.of(990001L))).thenReturn(List.of(live));
+            synchronize(admin, id).statusCode(200).body("[0].outcome", equalTo("UPDATED"));
+            given().port(port).get("/api/v1/matches/{id}", id).then().statusCode(200)
+                    .body("score.homeTotal", equalTo(1)).body("score.awayTotal", equalTo(0))
+                    .body("synchronization.stale", equalTo(false)).body("synchronization.lastSuccessfulSyncAt", notNullValue())
+                    .body("lastModifiedBy", nullValue()).body("lastModifiedAt", nullValue());
+
+            transaction.executeWithoutResult(status -> {
+                ExternalMatchReference reference = matchReferences.findByMatchId((long) id).orElseThrow();
+                reference.setLastSuccessfulSyncAt(Instant.now().minusSeconds(600));
+            });
+            String previousSync = given().port(port).get("/api/v1/matches/{id}", id).then().statusCode(200)
+                    .body("synchronization.stale", equalTo(true)).body("gameStatus", equalTo("PLAYING"))
+                    .extract().path("synchronization.lastSuccessfulSyncAt");
+            org.mockito.Mockito.when(provider.fetchMatches(List.of(990001L)))
+                    .thenThrow(new FootballDataClientException("Provider unavailable", 429));
+            synchronize(admin, id).statusCode(503);
+            given().port(port).get("/api/v1/matches/{id}", id).then().statusCode(200)
+                    .body("score.homeTotal", equalTo(1)).body("synchronization.lastSuccessfulSyncAt", equalTo(previousSync));
+
+            withCsrf(port).auth().oauth2(admin).contentType(ContentType.JSON).body(Map.of("paused", true))
+                    .put("/api/v1/admin/imports/matches/{id}/sync-control", id).then().statusCode(200);
+            put(admin, id, "score", Map.of("score", Map.of("homeTotal", 2, "awayTotal", 0))).statusCode(200);
+            org.mockito.Mockito.clearInvocations(provider);
+            synchronize(admin, id).statusCode(200).body("[0].outcome", equalTo("PAUSED"));
+            org.mockito.Mockito.verifyNoInteractions(provider);
+            given().port(port).get("/api/v1/matches/{id}", id).then().statusCode(200)
+                    .body("score.homeTotal", equalTo(2)).body("synchronization.paused", equalTo(true));
+            withCsrf(port).auth().oauth2(admin).contentType(ContentType.JSON).body(Map.of("paused", false))
+                    .put("/api/v1/admin/imports/matches/{id}/sync-control", id).then().statusCode(200);
+            ExternalMatchData finished = new ExternalMatchData(live.externalId(), live.competitionCode(), live.season(), live.kickoff(),
+                    ExternalMatchStatus.FINISHED, live.homeTeam(), live.awayTeam(), 2, 1);
+            org.mockito.Mockito.doReturn(List.of(finished)).when(provider).fetchMatches(List.of(990001L));
+            synchronize(admin, id).statusCode(200).body("[0].outcome", equalTo("UPDATED"));
+            given().port(port).get("/api/v1/matches/{id}", id).then().statusCode(200)
+                    .body("gameStatus", equalTo("FINISHED")).body("score.homeTotal", equalTo(2))
+                    .body("score.awayTotal", equalTo(1)).body("synchronization.stale", equalTo(false));
+        } finally {
+            delete(admin, id);
+        }
+    }
+
+    private ValidatableResponse synchronize(String admin, int id) {
+        return withCsrf(port).auth().oauth2(admin).contentType(ContentType.JSON).body(Map.of("matchIds", List.of(id)))
+                .post("/api/v1/admin/imports/matches/sync").then();
+    }
 
     @LocalServerPort
     private int port;

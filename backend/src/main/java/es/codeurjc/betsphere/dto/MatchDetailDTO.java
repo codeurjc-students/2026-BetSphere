@@ -2,6 +2,7 @@ package es.codeurjc.betsphere.dto;
 
 import java.time.LocalDateTime;
 import es.codeurjc.betsphere.model.ScoreRule;
+import es.codeurjc.betsphere.dto.importing.MatchSyncControlDTO;
 
 /** Detailed read model for the match page. MatchDTO remains the write/list contract. */
 public record MatchDetailDTO(
@@ -21,5 +22,6 @@ public record MatchDetailDTO(
         String lastModifiedBy,
         LocalDateTime lastModifiedAt,
         String homeTeamName,
-        String awayTeamName
+        String awayTeamName,
+        MatchSyncControlDTO synchronization
 ) {}

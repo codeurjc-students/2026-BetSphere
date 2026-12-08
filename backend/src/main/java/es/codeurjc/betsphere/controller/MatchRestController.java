@@ -31,6 +31,7 @@ import es.codeurjc.betsphere.dto.MatchStatusDTO;
 import es.codeurjc.betsphere.model.Match;
 import es.codeurjc.betsphere.service.MatchService;
 import es.codeurjc.betsphere.service.UserService;
+import es.codeurjc.betsphere.service.MatchSyncControlService;
 
 @RestController
 @RequestMapping("/api/v1/matches")
@@ -40,11 +41,14 @@ public class MatchRestController {
     private final MatchService matchService;
     private final MatchMapper mapper;
     private final UserService userService;
+    private final MatchSyncControlService synchronization;
 
-    public MatchRestController(MatchService matchService, MatchMapper mapper, UserService userService){
+    public MatchRestController(MatchService matchService, MatchMapper mapper, UserService userService,
+            MatchSyncControlService synchronization){
         this.matchService = matchService;
         this.mapper = mapper;
         this.userService = userService;
+        this.synchronization = synchronization;
     }
 
     @GetMapping({"", "/"})
@@ -70,7 +74,9 @@ public class MatchRestController {
         try {
             boolean administrator = authentication != null && authentication.getAuthorities().stream()
                     .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
-            return ResponseEntity.ok(mapper.toDetailDTO(matchService.getMatch(id), administrator));
+            Match match = matchService.getMatch(id);
+            return ResponseEntity.ok(mapper.toDetailDTO(match, administrator,
+                    mapper.toSynchronizationDTO(synchronization.getIfImported(id))));
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         }
