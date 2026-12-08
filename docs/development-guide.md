@@ -177,7 +177,9 @@ La variable privada `FOOTBALL_DATA_TOKEN` se carga desde el `.env` de la raíz d
 
 `MatchSyncWriter` abre la fase transaccional, bloquea el partido y vuelve a comprobar la identidad de su referencia, el proveedor, la competición y ambos participantes. Conserva la fecha, los participantes y las cuotas locales. Reutiliza `MatchService.update` para validar y aplicar el estado y el marcador juntos, con la autoría del administrador que solicitó la operación. Devuelve `UPDATED`, `UNCHANGED`, `INCOMPLETE_SCORE` o `UNSUPPORTED_STATUS`; los dos últimos conservan el estado anterior. `SUSPENDED` y `AWARDED` no se convierten en resultados finales. Repetir datos idénticos no cambia la fecha ni la autoría de modificación.
 
-Este bloque solo proporciona la operación Java y sus comprobaciones. Todavía no expone endpoint o botón, no programa consultas, ni incorpora pausa, reanudación o metadatos de frescura. No representa todavía la implementación completa de #149.
+`synchronizeBatch(matchIds, author)` admite una selección de partidos locales importados. Elimina IDs locales repetidos, valida todos los vínculos antes de consultar y hace una sola llamada a `fetchMatches` con los IDs externos. Asocia la respuesta por ID externo, no por posición, y valida la lista completa antes de guardar. Los partidos ausentes reciben `MISSING_FROM_FEED`. Invoca el writer por partido con una transacción independiente; los conflictos de dominio o identidad reciben `CONFLICT` y los errores de acceso a datos, `WRITE_FAILED`, sin impedir el procesamiento del siguiente partido. Un fallo del proveedor aborta el bloque antes de cualquier escritura. El resultado conserva el orden de los IDs locales únicos recibidos.
+
+Este bloque solo proporciona las operaciones Java y sus comprobaciones. Todavía no expone endpoint o botón, no selecciona automáticamente los partidos elegibles, no divide selecciones grandes en grupos con un límite configurable, no programa consultas, ni incorpora pausa, reanudación o metadatos de frescura. No representa todavía la implementación completa de #149.
 
 #### Importación manual de calendario
 

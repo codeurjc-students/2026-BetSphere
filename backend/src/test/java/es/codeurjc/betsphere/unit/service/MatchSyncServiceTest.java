@@ -65,4 +65,102 @@ class MatchSyncServiceTest {
         assertThatThrownBy(() -> service.synchronize(10L, null)).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(client, writer);
     }
+
+    @Test
+    void batchUsesOneRequestAndAssociatesReorderedResultsByExternalId() {
+        ExternalMatchData first = fixture(700L);
+        ExternalMatchData second = fixture(701L);
+        addSecondMapping();
+        when(client.fetchMatches(List.of(700L, 701L))).thenReturn(List.of(second, first));
+        MatchSyncResult firstResult = new MatchSyncResult(10L, MatchSyncOutcome.UPDATED);
+        MatchSyncResult secondResult = new MatchSyncResult(11L, MatchSyncOutcome.UNCHANGED);
+        when(writer.write(10L, null, first, author)).thenReturn(firstResult);
+        when(writer.write(11L, null, second, author)).thenReturn(secondResult);
+
+        assertThat(service.synchronizeBatch(List.of(10L, 11L, 10L), author)).containsExactly(firstResult, secondResult);
+
+        InOrder order = inOrder(client, writer);
+        order.verify(client).fetchMatches(List.of(700L, 701L));
+        order.verify(writer).write(10L, null, first, author);
+        order.verify(writer).write(11L, null, second, author);
+        verifyNoMoreInteractions(client, writer);
+        verify(references, times(1)).findByMatchId(10L);
+    }
+
+    @Test
+    void batchReportsMissingFixturesAndWritesOnlyThoseReturned() {
+        ExternalMatchData second = fixture(701L);
+        addSecondMapping();
+        when(client.fetchMatches(List.of(700L, 701L))).thenReturn(List.of(second));
+        MatchSyncResult result = new MatchSyncResult(11L, MatchSyncOutcome.UPDATED);
+        when(writer.write(11L, null, second, author)).thenReturn(result);
+
+        assertThat(service.synchronizeBatch(List.of(10L, 11L), author)).containsExactly(
+                new MatchSyncResult(10L, MatchSyncOutcome.MISSING_FROM_FEED), result);
+        verify(writer).write(11L, null, second, author);
+        verifyNoMoreInteractions(writer);
+    }
+
+    @Test
+    void batchContinuesAfterAFixtureConflict() {
+        ExternalMatchData first = fixture(700L);
+        ExternalMatchData second = fixture(701L);
+        addSecondMapping();
+        when(client.fetchMatches(List.of(700L, 701L))).thenReturn(List.of(first, second));
+        when(writer.write(10L, null, first, author)).thenThrow(new IllegalStateException("Mapping changed"));
+        MatchSyncResult result = new MatchSyncResult(11L, MatchSyncOutcome.UPDATED);
+        when(writer.write(11L, null, second, author)).thenReturn(result);
+
+        assertThat(service.synchronizeBatch(List.of(10L, 11L), author)).containsExactly(
+                new MatchSyncResult(10L, MatchSyncOutcome.CONFLICT), result);
+    }
+
+    @Test
+    void batchContinuesAfterADatabaseWriteFailure() {
+        ExternalMatchData first = fixture(700L);
+        ExternalMatchData second = fixture(701L);
+        addSecondMapping();
+        when(client.fetchMatches(List.of(700L, 701L))).thenReturn(List.of(first, second));
+        when(writer.write(10L, null, first, author)).thenThrow(new org.springframework.dao.DataIntegrityViolationException("Conflict"));
+        MatchSyncResult result = new MatchSyncResult(11L, MatchSyncOutcome.UPDATED);
+        when(writer.write(11L, null, second, author)).thenReturn(result);
+
+        assertThat(service.synchronizeBatch(List.of(10L, 11L), author)).containsExactly(
+                new MatchSyncResult(10L, MatchSyncOutcome.WRITE_FAILED), result);
+    }
+
+    @Test
+    void batchValidatesTheEntireResponseBeforeWritingAnything() {
+        ExternalMatchData first = fixture(700L);
+        when(client.fetchMatches(List.of(700L))).thenReturn(List.of(first, fixture(999L)));
+        assertThatThrownBy(() -> service.synchronizeBatch(List.of(10L), author)).isInstanceOf(IllegalStateException.class);
+        when(client.fetchMatches(List.of(700L))).thenReturn(List.of(first, first));
+        assertThatThrownBy(() -> service.synchronizeBatch(List.of(10L), author)).isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(writer);
+    }
+
+    @Test
+    void batchProviderFailureNeverStartsAnyWrites() {
+        when(client.fetchMatches(List.of(700L))).thenThrow(new FootballDataClientException("Rate limited", 429));
+        assertThatThrownBy(() -> service.synchronizeBatch(List.of(10L), author)).isInstanceOf(FootballDataClientException.class);
+        verifyNoInteractions(writer);
+    }
+
+    @Test
+    void batchValidatesAllTargetsBeforeHttpAndSkipsEmptySelections() {
+        assertThat(service.synchronizeBatch(List.of(), author)).isEmpty();
+        assertThatThrownBy(() -> service.synchronizeBatch(null, author)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.synchronizeBatch(List.of(0L), author)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.synchronizeBatch(List.of(10L), null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.synchronizeBatch(List.of(10L, 99L), author)).isInstanceOf(java.util.NoSuchElementException.class);
+        verifyNoInteractions(client, writer);
+    }
+
+    private ExternalMatchData fixture(Long externalId) {
+        return new ExternalMatchData(externalId, "PD", 2026, null, ExternalMatchStatus.PLAYING, null, null, 2, 1);
+    }
+
+    private void addSecondMapping() {
+        when(references.findByMatchId(11L)).thenReturn(Optional.of(new ExternalMatchReference(FOOTBALL_DATA, 701L, new Match())));
+    }
 }

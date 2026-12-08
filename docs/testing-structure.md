@@ -28,6 +28,12 @@ Comando local del 08/12/2026, desde `backend`: `.\mvnw.cmd test '-Dtest=MatchSyn
 
 Se añadió `CalendarImportIntegrationTest#synchronizedResultPersistsOnTheImportedMatchAndRepeatedDataDoesNotChangeItsAuthor` para verificar el guardado real, la identidad y la repetición sin alterar la autoría tras recargar desde MySQL. Comando: `.\mvnw.cmd test '-Dtest=CalendarImportIntegrationTest#synchronizedResultPersistsOnTheImportedMatchAndRepeatedDataDoesNotChangeItsAuthor'`. Compiló, pero la prueba quedó **bloqueada al inicializar Testcontainers**, que no encontró un entorno Docker válido, también al reintentar fuera del sandbox. La persistencia real, Full CI y la cobertura completa siguen pendientes. No se hicieron llamadas al proveedor real ni cambios en la base de datos de la aplicación.
 
+## Coordinación de la consulta agrupada (P4-04, tercer bloque)
+
+`MatchSyncServiceTest` añade siete pruebas: una petición para varios partidos con respuesta desordenada e IDs locales repetidos, respuesta parcial, continuación ante conflictos o errores de escritura, validación completa antes del guardado, fallo HTTP sin escrituras y selección inválida o vacía. Las escrituras se simulan: estas pruebas verifican la coordinación, pero no demuestran rollback ni aislamiento real entre transacciones MySQL.
+
+Comando local del 08/12/2026, desde `backend`: `.\mvnw.cmd test '-Dtest=MatchSyncServiceTest,MatchSyncWriterTest,MatchServiceTest,FootballDataClientTest'`. Resultado: **92 pruebas correctas**, sin fallos, errores ni omisiones. La verificación con MySQL permanece pendiente por el bloqueo de Testcontainers descrito arriba; no se ha repetido en este bloque. Full CI y cobertura completa pendientes.
+
 ## Referencias externas (P4-03, en desarrollo)
 
 | Suite | Comportamiento que verifica |
