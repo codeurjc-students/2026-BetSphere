@@ -45,6 +45,7 @@ public class MatchSyncService {
         if (reference.getProvider() != SportsDataProvider.FOOTBALL_DATA) {
             throw new IllegalArgumentException("Match synchronization requires a Football-Data mapping.");
         }
+        if (reference.isSyncPaused()) return new MatchSyncResult(matchId, MatchSyncOutcome.PAUSED);
         // Snapshot identities before HTTP; no database transaction or lock is held during the request.
         Long referenceId = reference.getId();
         Long externalId = reference.getExternalId();
@@ -75,9 +76,10 @@ public class MatchSyncService {
             }
             targets.put(matchId, reference);
         }
-        List<Long> externalIds = targets.values().stream().map(ExternalMatchReference::getExternalId).toList();
+        List<Long> externalIds = targets.values().stream().filter(reference -> !reference.isSyncPaused())
+                .map(ExternalMatchReference::getExternalId).toList();
         // The entire response is checked before any write, even if its order differs from the request.
-        List<ExternalMatchData> response = client.fetchMatches(externalIds);
+        List<ExternalMatchData> response = externalIds.isEmpty() ? List.of() : client.fetchMatches(externalIds);
         Map<Long, ExternalMatchData> dataByExternalId = new HashMap<>();
         for (ExternalMatchData incoming : response) {
             if (incoming == null || !externalIds.contains(incoming.externalId())
@@ -89,6 +91,10 @@ public class MatchSyncService {
         for (Map.Entry<Long, ExternalMatchReference> target : targets.entrySet()) {
             Long matchId = target.getKey();
             ExternalMatchReference reference = target.getValue();
+            if (reference.isSyncPaused()) {
+                results.add(new MatchSyncResult(matchId, MatchSyncOutcome.PAUSED));
+                continue;
+            }
             ExternalMatchData incoming = dataByExternalId.get(reference.getExternalId());
             if (incoming == null) {
                 results.add(new MatchSyncResult(matchId, MatchSyncOutcome.MISSING_FROM_FEED));

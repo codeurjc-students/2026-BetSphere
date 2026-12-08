@@ -60,6 +60,43 @@ class CalendarImportIntegrationTest {
     @Autowired private EntityManager entityManager;
     @MockitoSpyBean private MatchService matchService;
     @Autowired private es.codeurjc.betsphere.service.MatchSyncWriter syncWriter;
+    @Autowired private es.codeurjc.betsphere.service.MatchSyncControlService syncControls;
+
+    @Test
+    void persistedPauseProtectsManualScoreAfterReloadAndExplicitResumeEnablesUpdates() {
+        ExternalCompetitionReference mapping = mapping("Sync pause QA");
+        ExternalMatchData scheduled = fixture("Sync pause home QA", "Sync pause away QA");
+        writer.write(mapping.getCompetition().getId(), mapping.getId(), 2026, List.of(scheduled), author(1L));
+        entityManager.flush();
+        entityManager.clear();
+        ExternalMatchReference reference = matchReferences.findByProviderAndExternalId(FOOTBALL_DATA, scheduled.externalId()).orElseThrow();
+        Long matchId = reference.getMatch().getId();
+        Long referenceId = reference.getId();
+        syncControls.setPaused(matchId, true);
+        matchService.updateStatus(matchId, "PLAYING", author(2L));
+        matchService.updateScore(matchId, es.codeurjc.betsphere.model.MatchScore.totals(3, 2), null, author(2L));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(syncControls.getControl(matchId).paused()).isTrue();
+        ExternalMatchData finished = new ExternalMatchData(scheduled.externalId(), "PD", 2026, scheduled.kickoff(),
+                ExternalMatchStatus.FINISHED, scheduled.homeTeam(), scheduled.awayTeam(), 2, 1);
+        assertThat(syncWriter.write(matchId, referenceId, finished, author(3L)).outcome())
+                .isEqualTo(es.codeurjc.betsphere.model.importing.MatchSyncOutcome.PAUSED);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(matches.findById(matchId).orElseThrow().getScore())
+                .isEqualTo(es.codeurjc.betsphere.model.MatchScore.totals(3, 2));
+        syncControls.setPaused(matchId, false);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(syncControls.getControl(matchId).paused()).isFalse();
+        assertThat(syncWriter.write(matchId, referenceId, finished, author(3L)).outcome())
+                .isEqualTo(es.codeurjc.betsphere.model.importing.MatchSyncOutcome.UPDATED);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(matches.findById(matchId).orElseThrow().getGameStatus()).isEqualTo("FINISHED");
+    }
 
     @Test
     void synchronizedResultPersistsOnTheImportedMatchAndRepeatedDataDoesNotChangeItsAuthor() {

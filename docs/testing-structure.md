@@ -42,6 +42,14 @@ Comando local del 08/12/2026 desde `backend`: `.\mvnw.cmd test '-Dtest=CalendarI
 
 Tras renombrar el manejador compartido a `ImportExceptionHandler`, se repitió `CalendarImportRestControllerTest`: **26 pruebas correctas**, sin fallos, errores ni omisiones. `clean` no pudo borrar `target/classes` por un bloqueo local; se usó `.\mvnw.cmd -f verification-import-handler.pom.xml test '-Dtest=CalendarImportRestControllerTest'` con una copia temporal del POM que solo cambió `build.directory` a `target/import-handler-check`. Así se recompiló sin reutilizar la clase anterior. El POM temporal se retiró al terminar.
 
+## Pausa y reanudación por partido (P4-04, quinto bloque)
+
+`MatchSyncControlServiceTest` comprueba lectura, bloqueo del partido antes de cambiar la pausa, repetición sin escritura y rechazo de IDs o vínculos inexistentes. Las suites de sincronización verifican que un partido pausado no consulta al proveedor, que una selección mixta consulta solo los habilitados, que el writer respeta una pausa confirmada durante el HTTP y que solo la reanudación explícita permite aplicar el siguiente resultado. Una regresión comprueba el valor escalar actual de la pausa aunque la entidad de referencia cargada previamente siga mostrando `false`. Las pruebas web cubren GET/PUT, permisos, CSRF y exigencia de `paused` explícito.
+
+Comando local del 08/12/2026 desde `backend`: `.\mvnw.cmd -f verification-sync-pause.pom.xml test '-Dtest=CalendarImportRestControllerTest,MatchSyncServiceTest,MatchSyncWriterTest,MatchSyncControlServiceTest,MatchServiceTest,FootballDataClientTest'`. Resultado final: **129 pruebas correctas**, sin fallos, errores ni omisiones. Se usó un POM temporal que solo cambió `build.directory` a `target/sync-pause-check` para evitar el bloqueo de la salida habitual; se retiró al terminar.
+
+Se añadió `CalendarImportIntegrationTest#persistedPauseProtectsManualScoreAfterReloadAndExplicitResumeEnablesUpdates` para comprobar la pausa persistida, recarga, corrección manual y reanudación con MySQL. Se intentó con el mismo POM temporal y `-Dtest=CalendarImportIntegrationTest#persistedPauseProtectsManualScoreAfterReloadAndExplicitResumeEnablesUpdates`: compiló, pero Testcontainers no pudo inicializarse por `AccessDeniedException` en `docker_engine`. La persistencia y actualización del esquema reales, la concurrencia con MySQL, Full CI y cobertura completa siguen pendientes. No se modificaron los datos de la aplicación ni se consultó al proveedor real.
+
 ## Referencias externas (P4-03, en desarrollo)
 
 | Suite | Comportamiento que verifica |

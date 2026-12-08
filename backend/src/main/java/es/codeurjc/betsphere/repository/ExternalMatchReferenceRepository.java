@@ -25,6 +25,10 @@ public interface ExternalMatchReferenceRepository extends JpaRepository<External
     @EntityGraph(attributePaths = "match")
     Optional<ExternalMatchReference> findByMatchId(Long matchId);
 
+    // Read a scalar after acquiring the match lock, bypassing any pre-HTTP managed entity snapshot.
+    @Query("select reference.syncPaused from ExternalMatchReference reference where reference.match.id = :matchId")
+    Optional<Boolean> findSyncPausedByMatchId(@Param("matchId") Long matchId);
+
     @Query("select reference.match.id from ExternalMatchReference reference "
             + "where reference.provider = :provider and reference.externalId = :externalId")
     Optional<Long> findMatchIdByProviderAndExternalId(@Param("provider") SportsDataProvider provider,

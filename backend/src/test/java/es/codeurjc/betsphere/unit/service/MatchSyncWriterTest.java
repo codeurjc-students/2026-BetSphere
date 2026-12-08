@@ -30,6 +30,7 @@ class MatchSyncWriterTest {
     private final MatchSyncWriter writer = new MatchSyncWriter(matches, references, competitions, teams, domain);
     private final User author = new User();
     private Match match;
+    private ExternalMatchReference reference;
 
     @BeforeEach
     void setUp() {
@@ -46,7 +47,9 @@ class MatchSyncWriterTest {
         match.setId(10L); match.setCompetition(competition); match.setHomeTeamRef(home); match.setAwayTeamRef(away);
         when(matches.findByIdForUpdate(10L)).thenReturn(Optional.of(match));
         when(matches.save(any())).thenAnswer(call -> call.getArgument(0));
-        when(references.findByMatchId(10L)).thenReturn(Optional.of(new ExternalMatchReference(FOOTBALL_DATA, 700L, match)));
+        reference = new ExternalMatchReference(FOOTBALL_DATA, 700L, match);
+        when(references.findByMatchId(10L)).thenReturn(Optional.of(reference));
+        when(references.findSyncPausedByMatchId(10L)).thenAnswer(call -> Optional.of(reference.isSyncPaused()));
         when(competitions.findByCompetitionId(20L)).thenReturn(Optional.of(new ExternalCompetitionReference(FOOTBALL_DATA, "PD", competition)));
         when(teams.findByProviderAndTeamId(FOOTBALL_DATA, 30L)).thenReturn(Optional.of(new ExternalTeamReference(FOOTBALL_DATA, "301", home)));
         when(teams.findByProviderAndTeamId(FOOTBALL_DATA, 40L)).thenReturn(Optional.of(new ExternalTeamReference(FOOTBALL_DATA, "401", away)));
@@ -147,6 +150,32 @@ class MatchSyncWriterTest {
 
     private MatchSyncOutcome sync(ExternalMatchStatus status, Integer home, Integer away) {
         return writer.write(10L, null, fixture(status, home, away), author).outcome();
+    }
+
+    @Test
+    void pauseAfterHttpStartedProtectsManualCorrectionsUntilExplicitResume() {
+        ExternalMatchReference reference = references.findByMatchId(10L).orElseThrow();
+        reference.setSyncPaused(true);
+        match.setGameStatus("PLAYING");
+        match.setScore(MatchScore.totals(3, 2));
+        assertThat(sync(ExternalMatchStatus.PLAYING, 1, 0)).isEqualTo(MatchSyncOutcome.PAUSED);
+        assertThat(sync(ExternalMatchStatus.FINISHED, 2, 1)).isEqualTo(MatchSyncOutcome.PAUSED);
+        assertThat(match.getGameStatus()).isEqualTo("PLAYING");
+        assertThat(match.getScore()).isEqualTo(MatchScore.totals(3, 2));
+        verify(matches, never()).save(any());
+        MatchSyncControlService controls = new MatchSyncControlService(matches, references);
+        controls.setPaused(10L, false);
+        assertThat(sync(ExternalMatchStatus.PLAYING, 1, 0)).isEqualTo(MatchSyncOutcome.UPDATED);
+        assertThat(match.getScore()).isEqualTo(MatchScore.totals(1, 0));
+    }
+
+    @Test
+    void checksTheCurrentDatabasePauseEvenWhenTheReferenceSnapshotIsNotPaused() {
+        assertThat(references.findByMatchId(10L).orElseThrow().isSyncPaused()).isFalse();
+        when(references.findSyncPausedByMatchId(10L)).thenReturn(Optional.of(true));
+        assertThat(sync(ExternalMatchStatus.FINISHED, 2, 1)).isEqualTo(MatchSyncOutcome.PAUSED);
+        assertThat(match.getGameStatus()).isEqualTo("SCHEDULED");
+        verify(matches, never()).save(any());
     }
 
     private ExternalMatchData fixture(ExternalMatchStatus status, Integer home, Integer away) {

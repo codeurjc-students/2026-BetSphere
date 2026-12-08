@@ -160,6 +160,32 @@ class MatchSyncServiceTest {
         return new ExternalMatchData(externalId, "PD", 2026, null, ExternalMatchStatus.PLAYING, null, null, 2, 1);
     }
 
+    @Test
+    void pausedSingleAndEntirelyPausedBatchNeverContactTheProvider() {
+        ExternalMatchReference reference = new ExternalMatchReference(FOOTBALL_DATA, 700L, new Match());
+        reference.setSyncPaused(true);
+        when(references.findByMatchId(10L)).thenReturn(Optional.of(reference));
+        assertThat(service.synchronize(10L, author).outcome()).isEqualTo(MatchSyncOutcome.PAUSED);
+        assertThat(service.synchronizeBatch(List.of(10L), author)).containsExactly(new MatchSyncResult(10L, MatchSyncOutcome.PAUSED));
+        verifyNoInteractions(client, writer);
+    }
+
+    @Test
+    void mixedBatchOnlyRequestsUnpausedFixturesAndPreservesReportOrder() {
+        ExternalMatchReference reference = new ExternalMatchReference(FOOTBALL_DATA, 700L, new Match());
+        reference.setSyncPaused(true);
+        when(references.findByMatchId(10L)).thenReturn(Optional.of(reference));
+        addSecondMapping();
+        ExternalMatchData second = fixture(701L);
+        when(client.fetchMatches(List.of(701L))).thenReturn(List.of(second));
+        MatchSyncResult result = new MatchSyncResult(11L, MatchSyncOutcome.UPDATED);
+        when(writer.write(11L, null, second, author)).thenReturn(result);
+        assertThat(service.synchronizeBatch(List.of(10L, 11L), author)).containsExactly(
+                new MatchSyncResult(10L, MatchSyncOutcome.PAUSED), result);
+        verify(client).fetchMatches(List.of(701L));
+        verifyNoMoreInteractions(client);
+    }
+
     private void addSecondMapping() {
         when(references.findByMatchId(11L)).thenReturn(Optional.of(new ExternalMatchReference(FOOTBALL_DATA, 701L, new Match())));
     }

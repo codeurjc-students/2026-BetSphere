@@ -54,6 +54,7 @@ import es.codeurjc.betsphere.model.importing.CalendarImportResult;
 import es.codeurjc.betsphere.model.importing.CompetitionMappingResult;
 import es.codeurjc.betsphere.model.importing.MatchSyncResult;
 import es.codeurjc.betsphere.model.importing.MatchSyncOutcome;
+import es.codeurjc.betsphere.model.importing.MatchSyncControl;
 import es.codeurjc.betsphere.model.importing.TeamImportReview;
 import es.codeurjc.betsphere.model.importing.TeamResolutionResult;
 import es.codeurjc.betsphere.model.importing.TeamResolutionStatus;
@@ -63,6 +64,7 @@ import es.codeurjc.betsphere.security.jwt.JwtTokenProvider;
 import es.codeurjc.betsphere.security.jwt.UserLoginService;
 import es.codeurjc.betsphere.service.CalendarImportService;
 import es.codeurjc.betsphere.service.MatchSyncService;
+import es.codeurjc.betsphere.service.MatchSyncControlService;
 import es.codeurjc.betsphere.service.CompetitionImportService;
 import es.codeurjc.betsphere.service.UserService;
 import es.codeurjc.betsphere.service.CompetitionMappingResetService;
@@ -128,6 +130,7 @@ class CalendarImportRestControllerTest {
     @MockitoBean private CompetitionImportService competitions;
     @MockitoBean private CalendarImportService calendars;
     @MockitoBean private MatchSyncService synchronization;
+    @MockitoBean private MatchSyncControlService syncControls;
     @MockitoBean private CompetitionMappingResetService resets;
     @MockitoBean private UserService users;
     @MockitoBean private JwtTokenProvider tokens;
@@ -136,6 +139,43 @@ class CalendarImportRestControllerTest {
     private final JsonMapper json = JsonMapper.builder().build();
     private User administrator;
     private static final String SYNC = "/api/v1/admin/imports/matches/sync";
+    private static final String SYNC_CONTROL = "/api/v1/admin/imports/matches/10/sync-control";
+
+    @Test
+    void synchronizationControlRequiresAdministratorAndCsrfForWrites() throws Exception {
+        mvc.perform(get(SYNC_CONTROL)).andExpect(status().isUnauthorized());
+        mvc.perform(get(SYNC_CONTROL).header("Authorization", "Bearer user-token")).andExpect(status().isForbidden());
+        mvc.perform(mutation(HttpMethod.PUT, SYNC_CONTROL, "", "{\"paused\":true}")).andExpect(status().isUnauthorized());
+        mvc.perform(mutation(HttpMethod.PUT, SYNC_CONTROL, "user-token", "{\"paused\":true}")).andExpect(status().isForbidden());
+        mvc.perform(put(SYNC_CONTROL).header("Authorization", "Bearer admin-token")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"paused\":true}"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(syncControls, synchronization);
+    }
+
+    @Test
+    void administratorCanReadPauseAndExplicitlyResumeWithoutSynchronizing() throws Exception {
+        when(syncControls.getControl(10L)).thenReturn(new MatchSyncControl(10L, false));
+        mvc.perform(get(SYNC_CONTROL).header("Authorization", "Bearer admin-token"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paused").value(false));
+        when(syncControls.setPaused(10L, true)).thenReturn(new MatchSyncControl(10L, true));
+        mvc.perform(mutation(HttpMethod.PUT, SYNC_CONTROL, "admin-token", "{\"paused\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.matchId").value(10)).andExpect(jsonPath("$.paused").value(true));
+        when(syncControls.setPaused(10L, false)).thenReturn(new MatchSyncControl(10L, false));
+        mvc.perform(mutation(HttpMethod.PUT, SYNC_CONTROL, "admin-token", "{\"paused\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paused").value(false));
+        verifyNoInteractions(synchronization);
+    }
+
+    @Test
+    void synchronizationControlRejectsImplicitValuesAndUsesTheSharedErrorHandler() throws Exception {
+        mvc.perform(mutation(HttpMethod.PUT, SYNC_CONTROL, "admin-token", "{}"))
+                .andExpect(status().isUnprocessableContent());
+        verifyNoInteractions(syncControls);
+        when(syncControls.getControl(10L)).thenThrow(new NoSuchElementException("No mapping"));
+        mvc.perform(get(SYNC_CONTROL).header("Authorization", "Bearer admin-token"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("No mapping"));
+    }
 
     @BeforeEach
     void setUp() {

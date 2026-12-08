@@ -185,7 +185,11 @@ Para probarlo desde un cliente HTTP se necesita una sesión de administrador, el
 
 La seguridad existente exige administrador y CSRF. JSON mal formado devuelve 400; solicitudes sin `matchIds` o con IDs inválidos, 422; vínculos inexistentes, 404; respuesta externa inconsistente, 409. Los errores HTTP del proveedor conservan la traducción del calendario (429 a 503; 401 a 502, sin confundirse con un fallo de autenticación local).
 
-Todavía no hay botón, no se seleccionan automáticamente los partidos elegibles, no se dividen selecciones grandes en grupos con un límite configurable, no se programan consultas, ni se incorporan pausa, reanudación o metadatos de frescura. No representa todavía la implementación completa de #149.
+`ExternalMatchReference.syncPaused` guarda la pausa por partido, inicialmente desactivada. La columna tiene valor por defecto `false` para las referencias existentes cuando Hibernate actualice el esquema. `GET /api/v1/admin/imports/matches/{matchId}/sync-control` devuelve `{"matchId":10,"paused":false}`. Un administrador puede enviar `PUT` a esa ruta con `{"paused":true}` para pausar y `{"paused":false}` para reanudar; la escritura requiere CSRF y un valor explícito, y repetir el mismo valor no vuelve a guardar. Ninguna de estas operaciones consulta al proveedor ni modifica el marcador o su autoría.
+
+Para corregir un partido importado: pausar, modificar el estado o marcador mediante los endpoints administrativos existentes y mantenerlo pausado hasta que se decida reanudar. Las sincronizaciones omiten los IDs pausados y devuelven `PAUSED`. `MatchSyncControlService` toma el mismo bloqueo de partido que el writer. Este consulta además el valor escalar actual de la pausa antes de aplicar datos, evitando reutilizar una referencia cargada antes del HTTP. Una pausa confirmada antes de que el writer obtenga el bloqueo protege también frente a una petición externa ya en curso. Reanudar solo habilita las siguientes sincronizaciones; no dispara una actualización inmediata.
+
+Todavía no hay botón, no se seleccionan automáticamente los partidos elegibles, no se dividen selecciones grandes en grupos con un límite configurable, no se programan consultas ni se incorporan metadatos de frescura. No representa todavía la implementación completa de #149.
 
 #### Importación manual de calendario
 

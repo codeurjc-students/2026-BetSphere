@@ -37,6 +37,9 @@ public class ExternalMatchReference {
     @JoinColumn(name = "match_id", nullable = false, unique = true)
     private Match match;
 
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean syncPaused;
+
     protected ExternalMatchReference() {
     }
 
@@ -53,4 +56,6 @@ public class ExternalMatchReference {
     public SportsDataProvider getProvider() { return provider; }
     public Long getExternalId() { return externalId; }
     public Match getMatch() { return match; }
+    public boolean isSyncPaused() { return syncPaused; }
+    public void setSyncPaused(boolean syncPaused) { this.syncPaused = syncPaused; }
 }

@@ -56,6 +56,9 @@ public class MatchSyncWriter {
                 || !Objects.equals(reference.getExternalId(), incoming.externalId())) {
             throw new IllegalStateException("Match mapping changed during synchronization.");
         }
+        boolean paused = references.findSyncPausedByMatchId(matchId)
+                .orElseThrow(() -> new IllegalStateException("Match mapping changed during synchronization."));
+        if (paused) return new MatchSyncResult(matchId, MatchSyncOutcome.PAUSED);
         validateIdentity(current, incoming);
         if (incoming.status() == null) throw new IllegalArgumentException("A provider status is required.");
         if (incoming.status() == ExternalMatchStatus.SUSPENDED || incoming.status() == ExternalMatchStatus.AWARDED) {
