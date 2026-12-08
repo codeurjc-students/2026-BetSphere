@@ -2,6 +2,8 @@ package es.codeurjc.betsphere.service;
 
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.time.Clock;
+import java.time.temporal.ChronoUnit;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,15 +33,17 @@ public class MatchSyncWriter {
     private final ExternalCompetitionReferenceRepository competitions;
     private final ExternalTeamReferenceRepository teams;
     private final MatchService matchService;
+    private final Clock clock;
 
     public MatchSyncWriter(MatchRepository matches, ExternalMatchReferenceRepository references,
             ExternalCompetitionReferenceRepository competitions, ExternalTeamReferenceRepository teams,
-            MatchService matchService) {
+            MatchService matchService, Clock clock) {
         this.matches = matches;
         this.references = references;
         this.competitions = competitions;
         this.teams = teams;
         this.matchService = matchService;
+        this.clock = clock;
     }
 
     @Transactional
@@ -71,6 +75,7 @@ public class MatchSyncWriter {
         MatchScore score = scored ? MatchScore.totals(incoming.homeScore(), incoming.awayScore()) : current.getScore();
         String status = incoming.status().name();
         if (status.equals(current.getGameStatus()) && Objects.equals(score, current.getScore())) {
+            reference.setLastSuccessfulSyncAt(clock.instant().truncatedTo(ChronoUnit.MICROS));
             return new MatchSyncResult(matchId, MatchSyncOutcome.UNCHANGED);
         }
         // Use the domain service to validate score and transition together before changing the managed entity.
@@ -86,6 +91,7 @@ public class MatchSyncWriter {
         requested.setGameStatus(status);
         requested.setScore(score);
         matchService.update(matchId, requested, author);
+        reference.setLastSuccessfulSyncAt(clock.instant().truncatedTo(ChronoUnit.MICROS));
         return new MatchSyncResult(matchId, MatchSyncOutcome.UPDATED);
     }
 

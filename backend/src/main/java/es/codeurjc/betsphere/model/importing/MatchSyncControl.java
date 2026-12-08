@@ -1,4 +1,6 @@
 package es.codeurjc.betsphere.model.importing;
 
-public record MatchSyncControl(Long matchId, boolean paused) {
+import java.time.Instant;
+
+public record MatchSyncControl(Long matchId, boolean paused, Instant lastSuccessfulSyncAt) {
 }

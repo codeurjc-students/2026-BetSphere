@@ -1,4 +1,6 @@
 package es.codeurjc.betsphere.dto.importing;
 
-public record MatchSyncControlDTO(Long matchId, boolean paused) {
+import java.time.Instant;
+
+public record MatchSyncControlDTO(Long matchId, boolean paused, Instant lastSuccessfulSyncAt) {
 }

@@ -27,7 +27,7 @@ class MatchSyncWriterTest {
     private final CompetitionRepository localCompetitions = mock(CompetitionRepository.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-08T12:00:00Z"), ZoneOffset.UTC);
     private final MatchService domain = new MatchService(matches, localTeams, localCompetitions, clock, references);
-    private final MatchSyncWriter writer = new MatchSyncWriter(matches, references, competitions, teams, domain);
+    private final MatchSyncWriter writer = new MatchSyncWriter(matches, references, competitions, teams, domain, clock);
     private final User author = new User();
     private Match match;
     private ExternalMatchReference reference;
@@ -73,6 +73,7 @@ class MatchSyncWriterTest {
         assertThat(match.getDrawOdds()).isEqualTo(3.2);
         assertThat(match.getAwayOdds()).isEqualTo(4.1);
         assertThat(match.getLastModifiedBy()).isEqualTo("admin");
+        assertThat(reference.getLastSuccessfulSyncAt()).isEqualTo(clock.instant());
         verify(references, never()).save(any());
     }
 
@@ -86,9 +87,11 @@ class MatchSyncWriterTest {
     void repeatedDataDoesNotChangeTheModificationTimeOrWriteAgain() {
         sync(ExternalMatchStatus.FINISHED, 2, 1);
         LocalDateTime modified = match.getLastModifiedAt();
+        reference.setLastSuccessfulSyncAt(clock.instant().minusSeconds(60));
         clearInvocations(matches);
         assertThat(sync(ExternalMatchStatus.FINISHED, 2, 1)).isEqualTo(MatchSyncOutcome.UNCHANGED);
         assertThat(match.getLastModifiedAt()).isEqualTo(modified);
+        assertThat(reference.getLastSuccessfulSyncAt()).isEqualTo(clock.instant());
         verify(matches, never()).save(any());
     }
 
@@ -155,6 +158,8 @@ class MatchSyncWriterTest {
     @Test
     void pauseAfterHttpStartedProtectsManualCorrectionsUntilExplicitResume() {
         ExternalMatchReference reference = references.findByMatchId(10L).orElseThrow();
+        Instant previousSync = clock.instant().minusSeconds(60);
+        reference.setLastSuccessfulSyncAt(previousSync);
         reference.setSyncPaused(true);
         match.setGameStatus("PLAYING");
         match.setScore(MatchScore.totals(3, 2));
@@ -162,11 +167,23 @@ class MatchSyncWriterTest {
         assertThat(sync(ExternalMatchStatus.FINISHED, 2, 1)).isEqualTo(MatchSyncOutcome.PAUSED);
         assertThat(match.getGameStatus()).isEqualTo("PLAYING");
         assertThat(match.getScore()).isEqualTo(MatchScore.totals(3, 2));
+        assertThat(reference.getLastSuccessfulSyncAt()).isEqualTo(previousSync);
         verify(matches, never()).save(any());
         MatchSyncControlService controls = new MatchSyncControlService(matches, references);
         controls.setPaused(10L, false);
         assertThat(sync(ExternalMatchStatus.PLAYING, 1, 0)).isEqualTo(MatchSyncOutcome.UPDATED);
         assertThat(match.getScore()).isEqualTo(MatchScore.totals(1, 0));
+        assertThat(reference.getLastSuccessfulSyncAt()).isEqualTo(clock.instant());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ExternalMatchStatus.class, names = {"PLAYING", "FINISHED", "SUSPENDED", "AWARDED"})
+    void rejectedOrIncompleteDataCannotMakeThePreviousFeedLookFresh(ExternalMatchStatus status) {
+        Instant previousSync = clock.instant().minusSeconds(60);
+        reference.setLastSuccessfulSyncAt(previousSync);
+        sync(status, null, null);
+        assertThat(reference.getLastSuccessfulSyncAt()).isEqualTo(previousSync);
+        verify(matches, never()).save(any());
     }
 
     @Test

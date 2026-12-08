@@ -34,12 +34,15 @@ class MatchSyncControlServiceTest {
     @Test
     void readsTheDefaultWithoutLockingOrWriting() {
         assertThat(service.getControl(10L).paused()).isFalse();
+        assertThat(service.getControl(10L).lastSuccessfulSyncAt()).isNull();
         verifyNoInteractions(matches);
         verify(references, never()).save(reference);
     }
 
     @Test
     void pausesAndResumesWithoutChangingMatchData() {
+        java.time.Instant previousSync = java.time.Instant.parse("2026-12-08T12:00:00Z");
+        reference.setLastSuccessfulSyncAt(previousSync);
         match.setGameStatus("PLAYING");
         match.setScore(es.codeurjc.betsphere.model.MatchScore.totals(3, 2));
         assertThat(service.setPaused(10L, true).paused()).isTrue();
@@ -48,6 +51,7 @@ class MatchSyncControlServiceTest {
         order.verify(references).findByMatchId(10L);
         order.verify(references).save(reference);
         assertThat(service.setPaused(10L, false).paused()).isFalse();
+        assertThat(service.getControl(10L).lastSuccessfulSyncAt()).isEqualTo(previousSync);
         assertThat(match.getGameStatus()).isEqualTo("PLAYING");
         assertThat(match.getScore()).isEqualTo(es.codeurjc.betsphere.model.MatchScore.totals(3, 2));
         verify(matches, never()).save(match);

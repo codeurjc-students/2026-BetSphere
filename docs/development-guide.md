@@ -189,7 +189,11 @@ La seguridad existente exige administrador y CSRF. JSON mal formado devuelve 400
 
 Para corregir un partido importado: pausar, modificar el estado o marcador mediante los endpoints administrativos existentes y mantenerlo pausado hasta que se decida reanudar. Las sincronizaciones omiten los IDs pausados y devuelven `PAUSED`. `MatchSyncControlService` toma el mismo bloqueo de partido que el writer. Este consulta además el valor escalar actual de la pausa antes de aplicar datos, evitando reutilizar una referencia cargada antes del HTTP. Una pausa confirmada antes de que el writer obtenga el bloqueo protege también frente a una petición externa ya en curso. Reanudar solo habilita las siguientes sincronizaciones; no dispara una actualización inmediata.
 
-Todavía no hay botón, no se seleccionan automáticamente los partidos elegibles, no se dividen selecciones grandes en grupos con un límite configurable, no se programan consultas ni se incorporan metadatos de frescura. No representa todavía la implementación completa de #149.
+`ExternalMatchReference.lastSuccessfulSyncAt` conserva el instante UTC en que BetSphere aceptó la última respuesta válida del proveedor, con precisión de microsegundos. Inicialmente es nulo: importar el calendario no acredita una sincronización de marcadores. El writer lo actualiza tanto en `UPDATED` como en `UNCHANGED`, dentro de la misma transacción; confirmar un marcador idéntico refresca esta fecha sin alterar `Match.lastModifiedAt` ni su autoría. Las respuestas incompletas, estados no soportados, pausas, conflictos, partidos ausentes y errores HTTP conservan la fecha anterior. Pausar o reanudar tampoco la modifica.
+
+El GET/PUT administrativo de `sync-control` incluye ahora `lastSuccessfulSyncAt`, por ejemplo `{"matchId":10,"paused":false,"lastSuccessfulSyncAt":"2026-12-08T12:00:00Z"}`. El instante lo genera el reloj del servidor al aceptar los datos; no es la hora del último gol ni la fecha de actualización interna de Football-Data. Por sí solo tampoco confirma un resultado final: siguen siendo necesarios `FINISHED` y un marcador completo.
+
+Todavía no hay botón, no se seleccionan automáticamente los partidos elegibles, no se dividen selecciones grandes en grupos con un límite configurable, no se programan consultas ni se publica un aviso de datos desactualizados en la ficha pública. No representa todavía la implementación completa de #149.
 
 #### Importación manual de calendario
 

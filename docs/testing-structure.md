@@ -50,6 +50,14 @@ Comando local del 08/12/2026 desde `backend`: `.\mvnw.cmd -f verification-sync-p
 
 Se añadió `CalendarImportIntegrationTest#persistedPauseProtectsManualScoreAfterReloadAndExplicitResumeEnablesUpdates` para comprobar la pausa persistida, recarga, corrección manual y reanudación con MySQL. Se intentó con el mismo POM temporal y `-Dtest=CalendarImportIntegrationTest#persistedPauseProtectsManualScoreAfterReloadAndExplicitResumeEnablesUpdates`: compiló, pero Testcontainers no pudo inicializarse por `AccessDeniedException` en `docker_engine`. La persistencia y actualización del esquema reales, la concurrencia con MySQL, Full CI y cobertura completa siguen pendientes. No se modificaron los datos de la aplicación ni se consultó al proveedor real.
 
+## Fecha de la última sincronización válida (P4-04, sexto bloque)
+
+`MatchSyncWriterTest` utiliza un reloj fijo para verificar que `UPDATED` y `UNCHANGED` refrescan `lastSuccessfulSyncAt`, sin cambiar la autoría o fecha del marcador si los datos son idénticos. Las respuestas incompletas, estados no soportados y pausas conservan el instante anterior. `MatchSyncControlServiceTest` comprueba el valor nulo inicial y que pausar/reanudar no alteran una fecha existente; la suite web verifica su serialización UTC en el DTO de control.
+
+Comando local del 08/12/2026 desde `backend`: `.\mvnw.cmd -f verification-sync-freshness.pom.xml test '-Dtest=CalendarImportRestControllerTest,MatchSyncServiceTest,MatchSyncWriterTest,MatchSyncControlServiceTest,MatchServiceTest,FootballDataClientTest'`. Resultado: **133 pruebas correctas**, sin fallos, errores ni omisiones. El POM temporal solo cambió `build.directory` a `target/sync-freshness-check` y se retiró al terminar.
+
+La prueba de persistencia `CalendarImportIntegrationTest#synchronizedResultPersistsOnTheImportedMatchAndRepeatedDataDoesNotChangeItsAuthor` incluye ahora la recarga de la fecha desde MySQL. Compiló con la suite, pero no se volvió a ejecutar por el bloqueo de acceso a Docker ya observado. Persistencia, evolución del esquema, Full CI y cobertura completa pendientes. No se consultó al proveedor real ni se modificaron datos de la aplicación.
+
 ## Referencias externas (P4-03, en desarrollo)
 
 | Suite | Comportamiento que verifica |

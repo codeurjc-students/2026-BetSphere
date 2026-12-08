@@ -123,6 +123,7 @@ class CalendarImportIntegrationTest {
         assertThat(stored.getFinishedAt()).isNotNull();
         assertThat(matches.count()).isEqualTo(count);
         assertThat(matchReferences.findByMatchId(matchId).orElseThrow().getId()).isEqualTo(referenceId);
+        assertThat(matchReferences.findByMatchId(matchId).orElseThrow().getLastSuccessfulSyncAt()).isNotNull();
         assertThat(syncWriter.write(matchId, referenceId, finished, author(3L)).outcome())
                 .isEqualTo(es.codeurjc.betsphere.model.importing.MatchSyncOutcome.UNCHANGED);
         entityManager.flush();

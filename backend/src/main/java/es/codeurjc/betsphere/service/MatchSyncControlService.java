@@ -24,7 +24,7 @@ public class MatchSyncControlService {
     @Transactional(readOnly = true)
     public MatchSyncControl getControl(Long matchId) {
         ExternalMatchReference reference = getReference(matchId);
-        return new MatchSyncControl(matchId, reference.isSyncPaused());
+        return new MatchSyncControl(matchId, reference.isSyncPaused(), reference.getLastSuccessfulSyncAt());
     }
 
     @Transactional
@@ -38,7 +38,7 @@ public class MatchSyncControlService {
             references.save(reference);
         }
         // Resuming only enables future synchronization; it does not fetch or modify the score.
-        return new MatchSyncControl(matchId, reference.isSyncPaused());
+        return new MatchSyncControl(matchId, reference.isSyncPaused(), reference.getLastSuccessfulSyncAt());
     }
 
     private ExternalMatchReference getReference(Long matchId) {

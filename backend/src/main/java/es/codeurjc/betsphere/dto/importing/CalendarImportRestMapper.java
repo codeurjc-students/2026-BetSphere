@@ -14,7 +14,7 @@ import es.codeurjc.betsphere.model.importing.MatchSyncControl;
 public class CalendarImportRestMapper {
 
     public MatchSyncControlDTO toDTO(MatchSyncControl control) {
-        return new MatchSyncControlDTO(control.matchId(), control.paused());
+        return new MatchSyncControlDTO(control.matchId(), control.paused(), control.lastSuccessfulSyncAt());
     }
 
     public MatchSyncResultDTO toDTO(MatchSyncResult result) {
