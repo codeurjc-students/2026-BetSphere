@@ -333,4 +333,29 @@ class FootballDataClientTest {
         server.expect(requestTo("https://api.football-data.org/v4/matches?ids=564770"))
                 .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
     }
+
+    @Test
+    void calendarAndScoreRequestsShareTheSameBudget() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.football-data.org/v4");
+        MockRestServiceServer limitedServer = MockRestServiceServer.bindTo(builder).build();
+        es.codeurjc.betsphere.client.footballdata.FootballDataRequestBudget budget =
+                new es.codeurjc.betsphere.client.footballdata.FootballDataRequestBudget(
+                        java.time.Clock.systemUTC(), 1, java.time.Duration.ofMinutes(5));
+        FootballDataClient limitedClient = new FootballDataClient(builder.build(), "test-token", new FootballDataMapper(), budget);
+        limitedServer.expect(requestTo(calendarUrl())).andRespond(withSuccess(calendar, MediaType.APPLICATION_JSON));
+        limitedClient.fetchCalendar("PD", 2026);
+        assertThatThrownBy(() -> limitedClient.fetchMatches(List.of(564770L)))
+                .isInstanceOfSatisfying(FootballDataClientException.class, exception -> assertThat(exception.getHttpStatus()).isEqualTo(429));
+        limitedServer.verify();
+    }
+
+    @Test
+    void providerQuotaResponseAlsoBlocksSubsequentCalendarRequestsWithoutNetworkRetries() {
+        server.expect(requestTo("https://api.football-data.org/v4/matches?ids=564770"))
+                .andRespond(withStatus(HttpStatusCode.valueOf(429)));
+        assertThatThrownBy(() -> client.fetchMatches(List.of(564770L))).isInstanceOf(FootballDataClientException.class);
+        assertThatThrownBy(() -> client.fetchCalendar("PD", 2026))
+                .isInstanceOfSatisfying(FootballDataClientException.class, exception -> assertThat(exception.getHttpStatus()).isEqualTo(429));
+        server.verify();
+    }
 }

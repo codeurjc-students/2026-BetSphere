@@ -122,4 +122,31 @@ class ExternalMatchReferenceIntegrationTest {
         match.setAwayTeamRef(away);
         return matches.save(match);
     }
+
+    @Test
+    void eligibleSelectionExcludesPausedFinishedAndOutOfWindowMatchesAndHonorsTheCursor() {
+        Match match = newMatch();
+        ExternalMatchReference reference = references.saveAndFlush(new ExternalMatchReference(FOOTBALL_DATA, 564770L, match));
+        LocalDateTime from = match.getMatchDate().minusHours(1);
+        LocalDateTime to = match.getMatchDate().plusHours(1);
+        org.springframework.data.domain.PageRequest page = org.springframework.data.domain.PageRequest.of(0, 20);
+        assertThat(references.findEligibleMatchIds(FOOTBALL_DATA, es.codeurjc.betsphere.model.ScoreRule.FOOTBALL,
+                from, to, match.getId() - 1, page)).containsExactly(match.getId());
+        assertThat(references.findEligibleMatchIds(FOOTBALL_DATA, es.codeurjc.betsphere.model.ScoreRule.FOOTBALL,
+                from, to, match.getId(), page)).isEmpty();
+        reference.setSyncPaused(true);
+        entityManager.flush();
+        assertThat(references.findEligibleMatchIds(FOOTBALL_DATA, es.codeurjc.betsphere.model.ScoreRule.FOOTBALL,
+                from, to, match.getId() - 1, page)).isEmpty();
+        reference.setSyncPaused(false);
+        match.setGameStatus("FINISHED");
+        entityManager.flush();
+        assertThat(references.findEligibleMatchIds(FOOTBALL_DATA, es.codeurjc.betsphere.model.ScoreRule.FOOTBALL,
+                from, to, match.getId() - 1, page)).isEmpty();
+        match.setGameStatus("SCHEDULED");
+        match.setMatchDate(to.plusDays(2));
+        entityManager.flush();
+        assertThat(references.findEligibleMatchIds(FOOTBALL_DATA, es.codeurjc.betsphere.model.ScoreRule.FOOTBALL,
+                from, to, match.getId() - 1, page)).isEmpty();
+    }
 }

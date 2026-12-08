@@ -93,6 +93,16 @@ public class MatchService {
     @Transactional
     public Match update(Long id, Match data, User author) {
         requireAuthor(author);
+        return updateDetails(id, data, author, false);
+    }
+
+    /** Internal provider path: automatic changes must not impersonate an administrator. */
+    @Transactional
+    public Match updateFromProvider(Long id, Match data) {
+        return updateDetails(id, data, null, true);
+    }
+
+    private Match updateDetails(Long id, Match data, User author, boolean fromProvider) {
         Match match = getMatchForUpdate(id);
         assignRelationships(data);
         if (data.getScore() != null && !Objects.equals(data.getScore(), match.getScore())) {
@@ -140,7 +150,13 @@ public class MatchService {
         if (data.getFinishedAt() != null) {
             match.setFinishedAt(data.getFinishedAt());
         }
-        markModified(match, author);
+        if (fromProvider) {
+            match.setLastModifiedById(null);
+            match.setLastModifiedBy("Football-Data");
+            match.setLastModifiedAt(LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS));
+        } else {
+            markModified(match, author);
+        }
         return matchRepo.save(match);
     }
 

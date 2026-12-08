@@ -189,4 +189,15 @@ class MatchSyncServiceTest {
     private void addSecondMapping() {
         when(references.findByMatchId(11L)).thenReturn(Optional.of(new ExternalMatchReference(FOOTBALL_DATA, 701L, new Match())));
     }
+
+    @Test
+    void automaticBatchUsesTheProviderWriterWithoutCreatingAnAdministratorIdentity() {
+        ExternalMatchData incoming = fixture(700L);
+        when(client.fetchMatches(List.of(700L))).thenReturn(List.of(incoming));
+        MatchSyncResult expected = new MatchSyncResult(10L, MatchSyncOutcome.UPDATED);
+        when(writer.writeAutomatic(10L, null, incoming)).thenReturn(expected);
+        assertThat(service.synchronizeAutomaticBatch(List.of(10L))).containsExactly(expected);
+        verify(writer).writeAutomatic(10L, null, incoming);
+        verifyNoMoreInteractions(writer);
+    }
 }

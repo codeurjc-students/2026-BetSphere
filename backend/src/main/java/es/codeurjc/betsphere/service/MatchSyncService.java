@@ -60,10 +60,21 @@ public class MatchSyncService {
     /** One provider request for this selection, followed by one independent transaction per returned fixture. */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<MatchSyncResult> synchronizeBatch(List<Long> matchIds, User author) {
-        if (matchIds == null || matchIds.stream().anyMatch(id -> id == null || id <= 0)
-                || author == null || author.getId() == null
+        if (author == null || author.getId() == null
                 || author.getUsername() == null || author.getUsername().isBlank()) {
             throw new IllegalArgumentException("Match IDs and an identified administrator are required.");
+        }
+        return synchronizeSelection(matchIds, author, false);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<MatchSyncResult> synchronizeAutomaticBatch(List<Long> matchIds) {
+        return synchronizeSelection(matchIds, null, true);
+    }
+
+    private List<MatchSyncResult> synchronizeSelection(List<Long> matchIds, User author, boolean automatic) {
+        if (matchIds == null || matchIds.stream().anyMatch(id -> id == null || id <= 0)) {
+            throw new IllegalArgumentException("Positive local match IDs are required.");
         }
         if (matchIds.isEmpty()) return List.of();
         Map<Long, ExternalMatchReference> targets = new LinkedHashMap<>();
@@ -102,7 +113,8 @@ public class MatchSyncService {
             }
             try {
                 // This call crosses the Spring proxy; a failed write rolls back before the next iteration.
-                results.add(writer.write(matchId, reference.getId(), incoming, author));
+                results.add(automatic ? writer.writeAutomatic(matchId, reference.getId(), incoming)
+                        : writer.write(matchId, reference.getId(), incoming, author));
             } catch (IllegalArgumentException | IllegalStateException | NoSuchElementException exception) {
                 results.add(new MatchSyncResult(matchId, MatchSyncOutcome.CONFLICT));
             } catch (DataAccessException exception) {

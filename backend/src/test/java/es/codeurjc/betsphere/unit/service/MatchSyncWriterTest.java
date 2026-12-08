@@ -199,4 +199,64 @@ class MatchSyncWriterTest {
         return new ExternalMatchData(700L, "PD", 2026, Instant.parse("2026-12-08T20:00:00Z"), status,
                 new ExternalTeamData("301", "Home", null, null), new ExternalTeamData("401", "Away", null, null), home, away);
     }
+
+    @Test
+    void automaticGoalsAndFinalResultsAreAttributedToTheProviderWithoutAnAdministratorAccount() {
+        match.setLastModifiedById(99L);
+        match.setLastModifiedBy("previous-admin");
+        assertThat(writer.writeAutomatic(10L, null, fixture(ExternalMatchStatus.PLAYING, 1, 0)).outcome())
+                .isEqualTo(MatchSyncOutcome.UPDATED);
+        assertThat(match.getScore()).isEqualTo(MatchScore.totals(1, 0));
+        assertThat(match.getLastModifiedById()).isNull();
+        assertThat(match.getLastModifiedBy()).isEqualTo("Football-Data");
+        assertThat(writer.writeAutomatic(10L, null, fixture(ExternalMatchStatus.FINISHED, 2, 1)).outcome())
+                .isEqualTo(MatchSyncOutcome.UPDATED);
+        assertThat(match.getGameStatus()).isEqualTo("FINISHED");
+        assertThat(reference.getLastSuccessfulSyncAt()).isEqualTo(clock.instant());
+    }
+
+    @Test
+    void automaticProcessingCannotBypassThePause() {
+        reference.setSyncPaused(true);
+        assertThat(writer.writeAutomatic(10L, null, fixture(ExternalMatchStatus.PLAYING, 1, 0)).outcome())
+                .isEqualTo(MatchSyncOutcome.PAUSED);
+        assertThat(match.getGameStatus()).isEqualTo("SCHEDULED");
+        verify(matches, never()).save(any());
+    }
+
+    @Test
+    void scheduledCyclesApplyLiveGoalsAndStopQueryingOnceTheMatchIsFinished() {
+        es.codeurjc.betsphere.client.footballdata.FootballDataClient client =
+                mock(es.codeurjc.betsphere.client.footballdata.FootballDataClient.class);
+        MatchSyncService synchronization = new MatchSyncService(references, client, writer);
+        es.codeurjc.betsphere.config.MatchSyncProperties settings = new es.codeurjc.betsphere.config.MatchSyncProperties(
+                Duration.ofMinutes(1), Duration.ofHours(2), Duration.ofHours(24), Duration.ofMinutes(5), 20, 2, ZoneId.of("Europe/Madrid"));
+        Clock schedulerClock = mock(Clock.class);
+        Instant firstTick = Instant.parse("2026-12-08T19:00:00Z");
+        when(schedulerClock.instant()).thenReturn(firstTick);
+        when(references.findEligibleMatchIds(any(), any(), any(), any(), anyLong(), any())).thenAnswer(call ->
+                call.getArgument(4, Long.class) == 0L && !"FINISHED".equals(match.getGameStatus())
+                        ? java.util.List.of(10L) : java.util.List.of());
+        when(client.fetchMatches(java.util.List.of(700L))).thenReturn(
+                java.util.List.of(fixture(ExternalMatchStatus.PLAYING, 1, 0)),
+                java.util.List.of(fixture(ExternalMatchStatus.PLAYING, 2, 0)),
+                java.util.List.of(fixture(ExternalMatchStatus.FINISHED, 2, 1)));
+        MatchSyncScheduler scheduler = new MatchSyncScheduler(references, synchronization, settings, schedulerClock);
+
+        scheduler.synchronizeEligible();
+        assertThat(match.getGameStatus()).isEqualTo("PLAYING");
+        assertThat(match.getScore()).isEqualTo(MatchScore.totals(1, 0));
+        when(schedulerClock.instant()).thenReturn(firstTick.plusSeconds(60));
+        scheduler.synchronizeEligible();
+        assertThat(match.getGameStatus()).isEqualTo("PLAYING");
+        assertThat(match.getScore()).isEqualTo(MatchScore.totals(2, 0));
+        when(schedulerClock.instant()).thenReturn(firstTick.plusSeconds(120));
+        scheduler.synchronizeEligible();
+        assertThat(match.getGameStatus()).isEqualTo("FINISHED");
+        assertThat(match.getScore()).isEqualTo(MatchScore.totals(2, 1));
+        when(schedulerClock.instant()).thenReturn(firstTick.plusSeconds(180));
+        scheduler.synchronizeEligible();
+        verify(client, times(3)).fetchMatches(java.util.List.of(700L));
+        verifyNoMoreInteractions(client);
+    }
 }

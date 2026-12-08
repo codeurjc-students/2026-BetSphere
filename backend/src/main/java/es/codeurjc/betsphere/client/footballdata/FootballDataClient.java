@@ -23,11 +23,17 @@ public class FootballDataClient {
     private final RestClient restClient;
     private final String apiToken;
     private final FootballDataMapper mapper;
+    private final FootballDataRequestBudget budget;
 
     public FootballDataClient(RestClient restClient, String apiToken, FootballDataMapper mapper) {
+        this(restClient, apiToken, mapper, new FootballDataRequestBudget(java.time.Clock.systemUTC(), 8, java.time.Duration.ofMinutes(5)));
+    }
+
+    public FootballDataClient(RestClient restClient, String apiToken, FootballDataMapper mapper, FootballDataRequestBudget budget) {
         this.restClient = restClient;
         this.apiToken = apiToken;
         this.mapper = mapper;
+        this.budget = budget;
     }
 
     public List<ExternalMatchData> fetchCalendar(String competitionCode, int season) {
@@ -82,6 +88,7 @@ public class FootballDataClient {
         if (apiToken == null || apiToken.isBlank()) {
             throw new FootballDataClientException("Football-Data API token is not configured.", null);
         }
+        budget.acquire();
         try {
             return restClient.get()
                     .uri(uri)
@@ -90,6 +97,7 @@ public class FootballDataClient {
                     .retrieve().body(responseType);
         } catch (RestClientResponseException exception) {
             int status = exception.getStatusCode().value();
+            if (status == 429) budget.deferAfterQuotaResponse();
             String message = switch (status) {
                 case 401 -> "Football-Data rejected the API credentials.";
                 case 403 -> "The competition or season is not available with the configured Football-Data subscription.";

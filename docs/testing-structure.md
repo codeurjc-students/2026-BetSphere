@@ -58,6 +58,18 @@ Comando local del 08/12/2026 desde `backend`: `.\mvnw.cmd -f verification-sync-f
 
 La prueba de persistencia `CalendarImportIntegrationTest#synchronizedResultPersistsOnTheImportedMatchAndRepeatedDataDoesNotChangeItsAuthor` incluye ahora la recarga de la fecha desde MySQL. Compiló con la suite, pero no se volvió a ejecutar por el bloqueo de acceso a Docker ya observado. Persistencia, evolución del esquema, Full CI y cobertura completa pendientes. No se consultó al proveedor real ni se modificaron datos de la aplicación.
 
+## Sincronización periódica y presupuesto de peticiones (P4-04)
+
+`MatchSyncSchedulerTest` verifica selección de la ventana en `Europe/Madrid`, división en grupos, límite por ciclo, cursor y vuelta al principio, ausencia de HTTP sin candidatos, espera tras 429, recuperación de errores y exclusión de ciclos solapados. `MatchSyncSchedulingConfigTest` comprueba la activación explícita y el registro real de la tarea de Spring. `FootballDataRequestBudgetTest` comprueba la ventana móvil y el bloqueo tras una respuesta de cuota; `FootballDataClientTest` verifica que calendario y marcadores comparten el presupuesto y que se rechazan nuevas peticiones antes de hacer HTTP.
+
+`MatchSyncWriterTest#scheduledCyclesApplyLiveGoalsAndStopQueryingOnceTheMatchIsFinished` recorre scheduler, servicio y writer reales con proveedor y repositorios simulados: `PLAYING 1–0`, `PLAYING 2–0`, `FINISHED 2–1` y ningún nuevo HTTP después del cierre. Se comprueba también la atribución `Football-Data` con ID de administrador nulo, manteniendo las reglas de marcador y la pausa.
+
+Comando local del 08/12/2026 desde `backend`: `.\mvnw.cmd -f verification-sync-scheduler.pom.xml test '-Dtest=CalendarImportRestControllerTest,MatchSyncServiceTest,MatchSyncWriterTest,MatchSyncControlServiceTest,MatchServiceTest,FootballDataClientTest,FootballDataRequestBudgetTest,MatchSyncSchedulerTest,MatchSyncSchedulingConfigTest,CalendarImportWriterTest,CalendarImportServiceTest'`. Resultado: **169 pruebas correctas**, sin fallos, errores ni omisiones.
+
+Docker resultó accesible fuera del sandbox. Se ejecutó `.\mvnw.cmd -f verification-sync-scheduler.pom.xml test '-Dtest=ExternalMatchReferenceIntegrationTest,CalendarImportIntegrationTest'` con MySQL 8.0.46 aislado de Testcontainers: **10 pruebas correctas**, sin fallos, errores ni omisiones. Incluyen la selección JPQL con exclusión de pausados/finalizados/fuera de ventana y cursor, así como las regresiones de persistencia del marcador, fecha válida y pausa/reanudación que habían quedado bloqueadas en los pasos anteriores. Esta ejecución supera el bloqueo de acceso local descrito arriba; no acredita pruebas concurrentes entre procesos ni una migración sobre una base de producción existente.
+
+El POM temporal solo cambió `build.directory` a `target/sync-scheduler-check` y se retiró al terminar. Ambos Compose pasaron `docker compose -f ARCHIVO config --quiet` (avisos por variables de despliegue no definidas en ese comando). No se reconstruyeron servicios ni se activó la tarea contra datos del usuario. No se hicieron llamadas al proveedor real. Full CI y cobertura completa siguen pendientes; la frecuencia y retraso del proveedor requieren una comprobación con un partido real.
+
 ## Referencias externas (P4-03, en desarrollo)
 
 | Suite | Comportamiento que verifica |

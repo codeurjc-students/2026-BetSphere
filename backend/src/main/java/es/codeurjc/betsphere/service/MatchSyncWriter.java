@@ -25,7 +25,7 @@ import es.codeurjc.betsphere.repository.ExternalMatchReferenceRepository;
 import es.codeurjc.betsphere.repository.ExternalTeamReferenceRepository;
 import es.codeurjc.betsphere.repository.MatchRepository;
 
-/** Database phase of manual synchronization, invoked only after the provider request completes. */
+/** Database phase shared by manual and scheduled synchronization, after the provider request completes. */
 @Service
 public class MatchSyncWriter {
     private final MatchRepository matches;
@@ -51,6 +51,16 @@ public class MatchSyncWriter {
         if (author == null || author.getId() == null || author.getUsername() == null || author.getUsername().isBlank()) {
             throw new IllegalArgumentException("An identified administrator is required.");
         }
+        return apply(matchId, expectedReferenceId, incoming, author, false);
+    }
+
+    @Transactional
+    public MatchSyncResult writeAutomatic(Long matchId, Long expectedReferenceId, ExternalMatchData incoming) {
+        return apply(matchId, expectedReferenceId, incoming, null, true);
+    }
+
+    private MatchSyncResult apply(Long matchId, Long expectedReferenceId, ExternalMatchData incoming,
+            User author, boolean automatic) {
         Match current = matches.findByIdForUpdate(matchId)
                 .orElseThrow(() -> new NoSuchElementException("Match no longer exists."));
         ExternalMatchReference reference = references.findByMatchId(matchId)
@@ -90,7 +100,11 @@ public class MatchSyncWriter {
         requested.setBestOfSets(current.getBestOfSets());
         requested.setGameStatus(status);
         requested.setScore(score);
-        matchService.update(matchId, requested, author);
+        if (automatic) {
+            matchService.updateFromProvider(matchId, requested);
+        } else {
+            matchService.update(matchId, requested, author);
+        }
         reference.setLastSuccessfulSyncAt(clock.instant().truncatedTo(ChronoUnit.MICROS));
         return new MatchSyncResult(matchId, MatchSyncOutcome.UPDATED);
     }

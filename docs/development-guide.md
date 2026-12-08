@@ -193,7 +193,27 @@ Para corregir un partido importado: pausar, modificar el estado o marcador media
 
 El GET/PUT administrativo de `sync-control` incluye ahora `lastSuccessfulSyncAt`, por ejemplo `{"matchId":10,"paused":false,"lastSuccessfulSyncAt":"2026-12-08T12:00:00Z"}`. El instante lo genera el reloj del servidor al aceptar los datos; no es la hora del último gol ni la fecha de actualización interna de Football-Data. Por sí solo tampoco confirma un resultado final: siguen siendo necesarios `FINISHED` y un marcador completo.
 
-Todavía no hay botón, no se seleccionan automáticamente los partidos elegibles, no se dividen selecciones grandes en grupos con un límite configurable, no se programan consultas ni se publica un aviso de datos desactualizados en la ficha pública. No representa todavía la implementación completa de #149.
+#### Sincronización periódica de marcadores (P4-04, en desarrollo)
+
+Con `BETSPHERE_MATCH_SYNC_ENABLED=true`, Spring registra `MatchSyncScheduler` y ejecuta el primer ciclo después del intervalo configurado, inicialmente un minuto. Se requiere `FOOTBALL_DATA_TOKEN` y un calendario ya importado con vínculos válidos. La función está desactivada por defecto para que las pruebas y los arranques ordinarios no hagan peticiones externas en segundo plano. Para activarla en desarrollo, añadir esa variable al entorno o al `.env` del servidor y reiniciarlo. No se ha activado contra los datos del usuario durante esta implementación.
+
+En cada ciclo se seleccionan IDs locales de partidos de fútbol vinculados a Football-Data, sin pausa, con estado `SCHEDULED`, `PLAYING`, `LIVE` o `POSTPONED` y fecha entre las últimas 24 horas y las próximas dos horas. La ventana se calcula en la misma zona de importación, inicialmente `Europe/Madrid`. Se excluyen partidos manuales, finalizados, cancelados o fuera de la ventana; un resultado que siga pendiente después de 24 horas requiere ampliar la ventana o una sincronización manual. La consulta limita sus resultados y usa un cursor por ID, que vuelve al principio al llegar al final, para no dejar permanentemente atrás los partidos de IDs mayores.
+
+`synchronizeAutomaticBatch` reutiliza la traducción, las comprobaciones de identidad, la pausa y las transacciones por partido. `MatchSyncWriter.writeAutomatic` llama a `MatchService.updateFromProvider`: conserva las reglas del dominio y atribuye los cambios a `Football-Data`, con `lastModifiedById` nulo. No crea cuentas ficticias ni usa la identidad de un administrador. Una respuesta idéntica solo refresca `lastSuccessfulSyncAt`; un marcador completo en `FINISHED` permite cerrar el partido y dejar de seleccionarlo en los siguientes ciclos. La automatización no liquida apuestas.
+
+| Propiedad | Valor inicial | Efecto |
+| --- | --- | --- |
+| `betsphere.sync.interval` | `PT1M` | Espera entre ciclos terminados; mínimo un minuto. |
+| `betsphere.sync.look-ahead` / `look-back` | `PT2H` / `PT24H` | Ventana alrededor de la hora actual. |
+| `betsphere.sync.batch-size` | `20` | Partidos por petición HTTP; admite 1-50. |
+| `betsphere.sync.max-requests-per-cycle` | `2` | Máximo de grupos por ciclo; admite 1-5. |
+| `betsphere.sync.retry-backoff` | `PT5M` | Espera tras errores del proveedor o fallos de coordinación. |
+| `football-data.requests-per-minute` | `8` | Presupuesto compartido por calendario y marcadores, configurable mediante `FOOTBALL_DATA_REQUESTS_PER_MINUTE`. |
+| `football-data.quota-backoff` | `PT5M` | Bloqueo compartido después de recibir HTTP 429 del proveedor. |
+
+`FootballDataRequestBudget` cuenta intentos HTTP en una ventana móvil de 60 segundos y rechaza el exceso antes de enviar peticiones. El presupuesto inicial de ocho deja margen frente a las diez peticiones por minuto del plan gratuito; la configuración admite como máximo diez. Tras un 429, también bloquea temporalmente las importaciones manuales del mismo cliente. El scheduler no duerme ni reintenta inmediatamente: registra la próxima hora de intento y conserva estado, marcador y fecha válida anteriores. Una guarda evita ciclos solapados. Los límites, el cursor y la espera se mantienen en memoria y se reinician con el proceso; esta coordinación corresponde al despliegue de una sola instancia del piloto. Varias réplicas o aplicaciones compartiendo el token necesitan un presupuesto coordinado entre ellas. [Política del proveedor](https://docs.football-data.org/general/v4/policies.html#_request_throttling).
+
+Todavía no hay botón ni refresco periódico o aviso de datos desactualizados en la ficha pública. El backend guarda los nuevos marcadores, que pueden consultarse con la API existente; la interfaz necesita una nueva lectura para mostrarlos. No representa todavía la implementación completa de #149.
 
 #### Importación manual de calendario
 
