@@ -40,7 +40,7 @@ import io.restassured.http.ContentType;
 import io.restassured.response.ValidatableResponse;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@TestPropertySource(properties = {"server.port=0", "server.ssl.enabled=false"})
+@TestPropertySource(properties = {"server.port=0", "server.ssl.enabled=false", "betsphere.sync.enabled=false"})
 @Import(MysqlTestConfiguration.class)
 @org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 class MatchLifecycleApiE2ETest {
@@ -50,6 +50,49 @@ class MatchLifecycleApiE2ETest {
     @Autowired private ExternalTeamReferenceRepository teamReferences;
     @Autowired private ExternalCompetitionReferenceRepository competitionReferences;
     @Autowired private PlatformTransactionManager transactions;
+    @Autowired private es.codeurjc.betsphere.service.MatchSyncService automaticSynchronization;
+
+    @Test
+    void automaticRecoveryClosesAThreeDayOldFixtureAndDoesNotPollItAgain() {
+        String admin = token("admin@betsphere.com", "admin123");
+        int id = createMatch(admin, "La Liga", Map.of());
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+        try {
+            ExternalMatchData finished = transaction.execute(status -> {
+                Match match = matches.findById((long) id).orElseThrow();
+                competitionReferences.findByCompetitionId(match.getCompetition().getId()).orElseGet(() ->
+                        competitionReferences.save(new ExternalCompetitionReference(SportsDataProvider.FOOTBALL_DATA, "PD", match.getCompetition())));
+                ExternalTeamReference home = teamReferences.findByProviderAndTeamId(SportsDataProvider.FOOTBALL_DATA, match.getHomeTeamRef().getId())
+                        .orElseGet(() -> teamReferences.save(new ExternalTeamReference(SportsDataProvider.FOOTBALL_DATA, "90001", match.getHomeTeamRef())));
+                ExternalTeamReference away = teamReferences.findByProviderAndTeamId(SportsDataProvider.FOOTBALL_DATA, match.getAwayTeamRef().getId())
+                        .orElseGet(() -> teamReferences.save(new ExternalTeamReference(SportsDataProvider.FOOTBALL_DATA, "90002", match.getAwayTeamRef())));
+                matchReferences.save(new ExternalMatchReference(SportsDataProvider.FOOTBALL_DATA, 990006L, match));
+                return new ExternalMatchData(990006L, "PD", 2030, Instant.parse("2030-06-01T16:00:00Z"), ExternalMatchStatus.FINISHED,
+                        new ExternalTeamData(home.getExternalId(), match.getHomeTeam(), null, null),
+                        new ExternalTeamData(away.getExternalId(), match.getAwayTeam(), null, null), 2, 1);
+            });
+            org.mockito.Mockito.when(provider.fetchMatches(List.of(990006L))).thenReturn(List.of(finished));
+            java.time.Clock schedulerClock = org.mockito.Mockito.mock(java.time.Clock.class);
+            Instant now = Instant.parse("2030-06-04T12:00:00Z");
+            org.mockito.Mockito.when(schedulerClock.instant()).thenReturn(now);
+            es.codeurjc.betsphere.config.MatchSyncProperties settings = new es.codeurjc.betsphere.config.MatchSyncProperties(
+                    java.time.Duration.ofMinutes(1), java.time.Duration.ofHours(2), java.time.Duration.ofHours(24),
+                    java.time.Duration.ofMinutes(5), 20, 2, java.time.ZoneId.of("Europe/Madrid"));
+            es.codeurjc.betsphere.service.MatchSyncScheduler scheduler = new es.codeurjc.betsphere.service.MatchSyncScheduler(
+                    matchReferences, automaticSynchronization, settings, schedulerClock);
+            scheduler.synchronizeEligible();
+            given().port(port).get("/api/v1/matches/{id}", id).then().statusCode(200)
+                    .body("gameStatus", equalTo("FINISHED")).body("score.homeTotal", equalTo(2)).body("score.awayTotal", equalTo(1))
+                    .body("synchronization.lastSuccessfulSyncAt", notNullValue());
+            given().port(port).auth().oauth2(admin).get("/api/v1/matches/{id}", id).then().statusCode(200)
+                    .body("lastModifiedBy", equalTo("Football-Data"));
+            org.mockito.Mockito.when(schedulerClock.instant()).thenReturn(now.plusSeconds(60));
+            scheduler.synchronizeEligible();
+            org.mockito.Mockito.verify(provider).fetchMatches(List.of(990006L));
+        } finally {
+            delete(admin, id);
+        }
+    }
 
     @Test
     void publicMatchShowsFreshnessAndPreservesScoresThroughProviderFailurePauseAndResume() {

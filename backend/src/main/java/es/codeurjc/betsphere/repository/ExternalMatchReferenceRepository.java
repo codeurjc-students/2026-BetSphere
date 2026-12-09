@@ -27,6 +27,15 @@ public interface ExternalMatchReferenceRepository extends JpaRepository<External
             @Param("afterId") Long afterId, Pageable pageable);
 
     @Query("select reference.match.id from ExternalMatchReference reference "
+            + "where reference.provider = :provider and reference.syncPaused = false "
+            + "and reference.match.competition.sport.scoreRule = :scoreRule "
+            + "and reference.match.gameStatus in ('SCHEDULED', 'PLAYING', 'LIVE', 'POSTPONED') "
+            + "and reference.match.matchDate < :beforeDate "
+            + "and reference.match.id > :afterId order by reference.match.id")
+    List<Long> findOverdueMatchIds(@Param("provider") SportsDataProvider provider, @Param("scoreRule") ScoreRule scoreRule,
+            @Param("beforeDate") LocalDateTime beforeDate, @Param("afterId") Long afterId, Pageable pageable);
+
+    @Query("select reference.match.id from ExternalMatchReference reference "
             + "where reference.match.competition.id = :competitionId and reference.provider = :provider "
             + "order by reference.match.id")
     List<Long> findMatchIdsByCompetitionIdAndProvider(@Param("competitionId") Long competitionId,

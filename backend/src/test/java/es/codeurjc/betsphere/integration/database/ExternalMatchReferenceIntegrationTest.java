@@ -124,6 +124,30 @@ class ExternalMatchReferenceIntegrationTest {
     }
 
     @Test
+    void overdueRecoveryFindsADecemberSixFixtureAndStopsSelectingItAfterItFinishes() {
+        Match match = newMatch();
+        match.setMatchDate(LocalDateTime.of(2026, 12, 6, 21, 0));
+        ExternalMatchReference reference = references.saveAndFlush(new ExternalMatchReference(FOOTBALL_DATA, 564771L, match));
+        LocalDateTime cutoff = LocalDateTime.of(2026, 12, 8, 21, 0);
+        org.springframework.data.domain.PageRequest page = org.springframework.data.domain.PageRequest.of(0, 20);
+        assertThat(references.findEligibleMatchIds(FOOTBALL_DATA, es.codeurjc.betsphere.model.ScoreRule.FOOTBALL,
+                cutoff, cutoff.plusDays(1), 0L, page)).isEmpty();
+        assertThat(references.findOverdueMatchIds(FOOTBALL_DATA, es.codeurjc.betsphere.model.ScoreRule.FOOTBALL,
+                cutoff, 0L, page)).containsExactly(match.getId());
+        assertThat(references.findOverdueMatchIds(FOOTBALL_DATA, es.codeurjc.betsphere.model.ScoreRule.FOOTBALL,
+                cutoff, match.getId(), page)).isEmpty();
+        reference.setSyncPaused(true);
+        entityManager.flush();
+        assertThat(references.findOverdueMatchIds(FOOTBALL_DATA, es.codeurjc.betsphere.model.ScoreRule.FOOTBALL,
+                cutoff, 0L, page)).isEmpty();
+        reference.setSyncPaused(false);
+        match.setGameStatus("FINISHED");
+        entityManager.flush();
+        assertThat(references.findOverdueMatchIds(FOOTBALL_DATA, es.codeurjc.betsphere.model.ScoreRule.FOOTBALL,
+                cutoff, 0L, page)).isEmpty();
+    }
+
+    @Test
     void eligibleSelectionExcludesPausedFinishedAndOutOfWindowMatchesAndHonorsTheCursor() {
         Match match = newMatch();
         ExternalMatchReference reference = references.saveAndFlush(new ExternalMatchReference(FOOTBALL_DATA, 564770L, match));

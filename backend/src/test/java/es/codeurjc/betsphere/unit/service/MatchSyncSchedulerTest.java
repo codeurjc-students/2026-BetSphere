@@ -110,6 +110,51 @@ class MatchSyncSchedulerTest {
     }
 
     @Test
+    void recoversOldFixturesWithoutUsingUpTheLiveRequest() {
+        when(references.findEligibleMatchIds(any(), any(), any(), any(), anyLong(), any())).thenReturn(List.of(10L, 11L));
+        when(references.findOverdueMatchIds(any(), any(), any(), anyLong(), any())).thenReturn(List.of(128L, 129L, 130L, 131L));
+        scheduler.synchronizeEligible();
+        verify(references).findOverdueMatchIds(SportsDataProvider.FOOTBALL_DATA, ScoreRule.FOOTBALL,
+                LocalDateTime.of(2026, 12, 7, 13, 0), 0L, PageRequest.of(0, 4));
+        verify(references).findEligibleMatchIds(any(), any(), any(), any(), eq(0L), eq(PageRequest.of(0, 2)));
+        verify(synchronization).synchronizeAutomaticBatch(List.of(10L, 11L));
+        verify(synchronization).synchronizeAutomaticBatch(List.of(128L, 129L));
+        verifyNoMoreInteractions(synchronization);
+        when(clock.instant()).thenReturn(now.plusSeconds(60));
+        scheduler.synchronizeEligible();
+        verify(references).findOverdueMatchIds(any(), any(), any(), eq(129L), any());
+        verify(references).findEligibleMatchIds(any(), any(), any(), any(), eq(11L), any());
+    }
+
+    @Test
+    void usesUnusedLiveCapacityForRecoveryAndWrapsItsOwnCursor() {
+        when(references.findOverdueMatchIds(any(), any(), any(), eq(0L), any())).thenReturn(List.of(128L, 129L, 130L, 131L));
+        scheduler.synchronizeEligible();
+        verify(synchronization).synchronizeAutomaticBatch(List.of(128L, 129L));
+        verify(synchronization).synchronizeAutomaticBatch(List.of(130L, 131L));
+        when(clock.instant()).thenReturn(now.plusSeconds(60));
+        scheduler.synchronizeEligible();
+        verify(references).findOverdueMatchIds(any(), any(), any(), eq(131L), any());
+        verify(synchronization, times(2)).synchronizeAutomaticBatch(List.of(128L, 129L));
+    }
+
+    @Test
+    void aSingleRequestBudgetStillGivesRecoveryATurnWithoutExceedingItsLimit() {
+        MatchSyncProperties limited = new MatchSyncProperties(Duration.ofMinutes(1), Duration.ofHours(2), Duration.ofHours(24),
+                Duration.ofMinutes(5), 1, 1, ZoneId.of("Europe/Madrid"));
+        MatchSyncScheduler single = new MatchSyncScheduler(references, synchronization, limited, clock);
+        when(references.findEligibleMatchIds(any(), any(), any(), any(), anyLong(), any())).thenReturn(List.of(10L));
+        when(references.findOverdueMatchIds(any(), any(), any(), anyLong(), any())).thenReturn(List.of(128L));
+        for (int cycle = 0; cycle < 5; cycle++) {
+            when(clock.instant()).thenReturn(now.plusSeconds(cycle * 60L));
+            single.synchronizeEligible();
+        }
+        verify(synchronization, times(4)).synchronizeAutomaticBatch(List.of(10L));
+        verify(synchronization).synchronizeAutomaticBatch(List.of(128L));
+        verifyNoMoreInteractions(synchronization);
+    }
+
+    @Test
     void rejectsSettingsThatCouldFloodTheProvider() {
         assertThatThrownBy(() -> new MatchSyncProperties(Duration.ofSeconds(1), Duration.ZERO, Duration.ofDays(1),
                 Duration.ofMinutes(5), 20, 2, ZoneId.of("UTC"))).isInstanceOf(IllegalArgumentException.class);

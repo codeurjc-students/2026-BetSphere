@@ -31,6 +31,8 @@ public class MatchSyncScheduler {
     private final AtomicBoolean running = new AtomicBoolean();
     private Instant nextAttemptAt = Instant.MIN;
     private long afterId;
+    private long overdueAfterId;
+    private int singleRequestCycles;
 
     public MatchSyncScheduler(ExternalMatchReferenceRepository references, MatchSyncService synchronization,
             MatchSyncProperties settings, Clock clock) {
@@ -46,18 +48,14 @@ public class MatchSyncScheduler {
         try {
             if (clock.instant().isBefore(nextAttemptAt)) return;
             LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), settings.matchZone());
-            List<Long> eligible = select(now, afterId);
-            if (eligible.isEmpty() && afterId != 0) {
-                afterId = 0;
-                eligible = select(now, afterId);
-            }
-            for (int offset = 0; offset < eligible.size(); offset += settings.batchSize()) {
-                List<Long> batch = List.copyOf(eligible.subList(offset, Math.min(offset + settings.batchSize(), eligible.size())));
-                List<MatchSyncResult> results = synchronization.synchronizeAutomaticBatch(batch);
-                // Advance even when individual fixtures are missing/conflicting, preventing starvation of later IDs.
-                afterId = batch.getLast();
-                LOG.info("Automatic match synchronization: {}", results);
-            }
+            List<Long> overdue = selectOverdue(now);
+            // Reserve capacity for recovery without letting old fixtures consume every live request.
+            boolean recoveryTurn = settings.maxRequestsPerCycle() > 1 || singleRequestCycles >= 4;
+            int recentRequests = settings.maxRequestsPerCycle() - (!overdue.isEmpty() && recoveryTurn ? 1 : 0);
+            List<Long> recent = recentRequests == 0 ? List.of() : selectRecent(now, recentRequests);
+            int used = synchronize(recent, recentRequests, false);
+            int recovered = synchronize(overdue, settings.maxRequestsPerCycle() - used, true);
+            singleRequestCycles = recovered > 0 ? 0 : Math.min(singleRequestCycles + 1, 4);
             nextAttemptAt = clock.instant().plus(settings.interval());
         } catch (FootballDataClientException exception) {
             nextAttemptAt = clock.instant().plus(settings.retryBackoff());
@@ -73,9 +71,48 @@ public class MatchSyncScheduler {
         }
     }
 
-    private List<Long> select(LocalDateTime now, long cursor) {
+    private List<Long> selectRecent(LocalDateTime now, int requests) {
+        List<Long> selected = recentPage(now, afterId, requests);
+        if (selected.isEmpty() && afterId != 0) {
+            afterId = 0;
+            selected = recentPage(now, afterId, requests);
+        }
+        return selected;
+    }
+
+    private List<Long> recentPage(LocalDateTime now, long cursor, int requests) {
         return references.findEligibleMatchIds(SportsDataProvider.FOOTBALL_DATA, ScoreRule.FOOTBALL,
                 now.minus(settings.lookBack()), now.plus(settings.lookAhead()), cursor,
+                PageRequest.of(0, settings.batchSize() * requests));
+    }
+
+    private List<Long> selectOverdue(LocalDateTime now) {
+        List<Long> selected = overduePage(now, overdueAfterId);
+        if (selected.isEmpty() && overdueAfterId != 0) {
+            overdueAfterId = 0;
+            selected = overduePage(now, overdueAfterId);
+        }
+        return selected;
+    }
+
+    private List<Long> overduePage(LocalDateTime now, long cursor) {
+        return references.findOverdueMatchIds(SportsDataProvider.FOOTBALL_DATA, ScoreRule.FOOTBALL,
+                now.minus(settings.lookBack()), cursor,
                 PageRequest.of(0, settings.batchSize() * settings.maxRequestsPerCycle()));
+    }
+
+    private int synchronize(List<Long> selected, int requests, boolean overdue) {
+        int limit = Math.min(selected.size(), settings.batchSize() * requests);
+        int used = 0;
+        for (int offset = 0; offset < limit; offset += settings.batchSize()) {
+            List<Long> batch = List.copyOf(selected.subList(offset, Math.min(offset + settings.batchSize(), limit)));
+            List<MatchSyncResult> results = synchronization.synchronizeAutomaticBatch(batch);
+            // Each lane advances independently, including missing/conflicting fixtures.
+            if (overdue) overdueAfterId = batch.getLast();
+            else afterId = batch.getLast();
+            used++;
+            LOG.info("Automatic match synchronization ({}): {}", overdue ? "overdue recovery" : "recent", results);
+        }
+        return used;
     }
 }
