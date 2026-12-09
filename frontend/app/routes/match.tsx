@@ -1,3 +1,5 @@
+import { useLiveData, isOngoing } from "../hooks/useLiveData";
+import MatchSynchronization from "../components/MatchSynchronization";
 import { useEffect, useState } from "react";
 import { Badge, Button, Col, Container, Row } from "react-bootstrap";
 import { Link } from "react-router";
@@ -71,7 +73,9 @@ function SeasonStats({ homeTeam, awayTeam }: Pick<MatchViewDTO, "homeTeam" | "aw
 }
 
 export default function MatchPage({ loaderData }: Route.ComponentProps) {
-  const { match, user } = loaderData;
+  const { user } = loaderData;
+  const live = useLiveData(loaderData.match, signal => getMatchById(loaderData.match.id, signal), isOngoing);
+  const match = live.data;
   const userId = user?.id;
   useEffect(() => {
     if (userId !== undefined) rememberMatch(userId, match);
@@ -86,8 +90,9 @@ export default function MatchPage({ loaderData }: Route.ComponentProps) {
         <div className="eyebrow">{match.competition?.name ?? "Match"}</div>
         <h1 className="page-title mt-3">{home} vs {away}</h1>
         <p className="muted"><time dateTime={match.matchDate}>{formatDateTime(match.matchDate)}</time> · {match.gameStatus}</p>
-        <MatchScore score={match.score} />
+        <div aria-live="polite" aria-atomic="true"><MatchScore score={match.score} /><span className="visually-hidden">{match.gameStatus}</span></div>
       </section>
+      <MatchSynchronization synchronization={match.synchronization} failed={live.failed} />
       <section className="surface-card" aria-label="Reference odds">
         <h2 className="section-title">Reference odds</h2>
         <p className="mb-0">{home}: {formatOdds(match.homeOdds)} · Draw: {formatOdds(match.drawOdds)} · {away}: {formatOdds(match.awayOdds)}</p>
@@ -130,7 +135,7 @@ export default function MatchPage({ loaderData }: Route.ComponentProps) {
             </Link>
           </Col>
           <Col xs={2}>
-            <MatchScore score={match.score} />
+            <div aria-live="polite" aria-atomic="true"><MatchScore score={match.score} /><span className="visually-hidden">{match.gameStatus}</span></div>
           </Col>
           <Col xs={5}>
             <Link className="match-team-link" to={`/team/${match.awayTeam.id}`}>
@@ -141,6 +146,7 @@ export default function MatchPage({ loaderData }: Route.ComponentProps) {
         </Row>
       </section>
 
+      <MatchSynchronization synchronization={match.synchronization} failed={live.failed} />
       {user?.roles.includes("ROLE_ADMIN") && <Link className="btn btn-outline-light mb-4" to={`/admin/matches/${match.id}`}>Manage match</Link>}
 
       <Row className="g-4 match-dashboard">

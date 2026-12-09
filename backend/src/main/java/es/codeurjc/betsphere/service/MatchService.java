@@ -2,6 +2,7 @@ package es.codeurjc.betsphere.service;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
@@ -58,12 +59,18 @@ public class MatchService {
     public Page<Match> getAllMatches(Pageable pageable) { return matchRepo.findAll(pageable); }
 
     public Page<Match> searchMatches(String query, String status, Pageable pageable) {
+        return searchMatches(query, status, null, pageable);
+    }
+
+    public Page<Match> searchMatches(String query, String status, LocalDate date, Pageable pageable) {
         String team = query == null || query.isBlank() ? null : query.strip();
         String gameStatus = status == null || status.isBlank() ? null : status;
-        if (team == null && gameStatus == null) {
+        if (team == null && gameStatus == null && date == null) {
             return getAllMatches(pageable);
         }
-        return matchRepo.search(team, gameStatus, null, pageable);
+        LocalDateTime from = date == null ? null : date.atStartOfDay();
+        LocalDateTime to = date == null ? null : date.plusDays(1).atStartOfDay();
+        return matchRepo.search(team, gameStatus, from, to, pageable);
     }
 
     public List<Match> getMatchesByCompetition(Long competitionId) {

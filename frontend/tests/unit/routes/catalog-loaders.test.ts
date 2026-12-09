@@ -1,3 +1,4 @@
+import { todayDate } from "../../../app/services/match-calendar";
 import { afterEach, expect, it, vi } from "vitest";
 import { clientLoader as loadCompetition } from "../../../app/routes/competitions";
 import { clientLoader as loadMatch } from "../../../app/routes/match";
@@ -106,5 +107,9 @@ it.each([
   const request = new Request(`http://localhost/matches${query}`);
 
   await expect(loadMatches({ request } as Parameters<typeof loadMatches>[0])).resolves.toMatchObject({ number: expectedPage });
-  expect(fetchMock.mock.calls.map(([input]) => input)).toEqual([`/api/v1/matches/?page=${expectedPage}&size=10`]);
+  const search = new URL(String(fetchMock.mock.calls[0][0]), "http://localhost").searchParams;
+  expect(search.get("page")).toBe(String(expectedPage));
+  expect(search.get("size")).toBe("10");
+  expect(search.get("date")).toBe(todayDate());
+  expect(search.getAll("sort")).toEqual(["matchDate,asc", "id,asc"]);
 });

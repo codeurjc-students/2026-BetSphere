@@ -1,8 +1,10 @@
+import type { MatchSyncDTO } from "./MatchSyncDTO";
 import type { CompetitionSummaryDTO } from "./CompetitionSummaryDTO";
 import type { TeamDTO } from "./TeamDTO";
 import type { MatchScoreDTO, ScoreRule } from "./MatchScoreDTO";
 
 export interface MatchViewDTO {
+    synchronization?: MatchSyncDTO | null;
     id: number;
     homeTeam: TeamDTO | null;
     awayTeam: TeamDTO | null;

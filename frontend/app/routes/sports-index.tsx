@@ -1,3 +1,5 @@
+import { useLiveData, isOngoing } from "../hooks/useLiveData";
+import { scoreSummary } from "../services/match-lifecycle";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { MatchDTO } from "../dtos/MatchDTO";
@@ -130,7 +132,9 @@ function MatchSpotlight({ matches }: { matches: MatchDTO[] }) {
   );
 }
 
-export default function SportsHome({ loaderData: { sports, matches } }: Route.ComponentProps) {
+export default function SportsHome({ loaderData: { sports, matches: initialMatches } }: Route.ComponentProps) {
+  const live = useLiveData(initialMatches, async signal => (await getMatchesPage(0, 3, { signal })).content, rows => Boolean(rows?.some(isOngoing)));
+  const matches = live.data;
   return (
     <main className="sports-home">
       <section className="sports-hero" aria-labelledby="home-title">
@@ -155,6 +159,7 @@ export default function SportsHome({ loaderData: { sports, matches } }: Route.Co
           <h2 id="fixtures-heading">From the schedule</h2>
           <Link className="schedule-link" to="/matches">All matches</Link>
         </div>
+        {live.failed && <p role="status" className="text-warning">Could not refresh. Showing the last available scores.</p>}
         {matches?.length ? (
           <ul className="home-fixtures">
             {matches.map((match) => (
@@ -166,7 +171,7 @@ export default function SportsHome({ loaderData: { sports, matches } }: Route.Co
                     <span>vs</span>
                     <strong>{match.awayTeamLogoUrl && <img src={match.awayTeamLogoUrl} alt="" />}{match.awayTeam}</strong>
                   </span>
-                  <time dateTime={match.matchDate}>{formatDateTime(match.matchDate)}</time>
+                  <span>{match.score && <strong aria-label={`Score ${scoreSummary(match.score)}`}>{scoreSummary(match.score)} · </strong>}<time dateTime={match.matchDate}>{formatDateTime(match.matchDate)}</time></span>
                 </Link>
               </li>
             ))}

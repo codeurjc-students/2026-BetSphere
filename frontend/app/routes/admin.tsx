@@ -193,7 +193,13 @@ export default function AdminPage({ loaderData }: Route.ComponentProps) {
   const visibleRows = rows.filter((item) => describe(item).join(" ").toLowerCase().includes(search));
 
   return <main className="container-xl arena-page admin-workspace">
-    <header className="arena-hero admin-hero"><h1 className="page-title">Admin Panel</h1><Link className="btn btn-brand mt-3 me-2" to="/admin/imports">Calendar imports →</Link><Link className="btn btn-outline-light mt-3" to="/admin/matches">Match operations →</Link></header>
+    <header className="arena-hero admin-hero"><h1 className="page-title">Admin Panel</h1><p className="muted">Choose the task you want to perform.</p></header>
+    <nav className="admin-task-links" aria-label="Administration tasks">
+      <Link className="surface-card" to="/admin/matches"><strong>Scores &amp; synchronization →</strong><span>Find a match, update its score or status, synchronize with the provider, pause or resume updates.</span></Link>
+      <Link className="surface-card" to="/admin/imports"><strong>Calendar imports →</strong><span>Import a competition season, connect teams and resolve pending fixtures.</span></Link>
+    </nav>
+    <h2 className="section-title mt-4">Catalog &amp; users</h2>
+    <p className="muted">Create and edit catalog records below. For live scores and provider updates, open Scores &amp; synchronization.</p>
 
     <div className="admin-tabs d-flex flex-wrap gap-2 mt-4" role="tablist" aria-label="Entities">
       {(Object.keys(entityNames) as Entity[]).map((entity) => <button key={entity} type="button" role="tab" aria-selected={active === entity} className={`btn ${active === entity ? "btn-brand" : "btn-outline-light"}`} onClick={() => { setActive(entity); setRecordQuery(""); setEditing(null); setForm({}); setFormOpen(false); setPendingDelete(null); setFormError(""); setDeleteError(""); setNotice(null); }}>{entityNames[entity]} <span className="admin-count">{latestPage(entity)?.totalElements ?? 0}</span></button>)}

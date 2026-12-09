@@ -1,3 +1,4 @@
+import { Dropdown } from "react-bootstrap";
 import { Link, NavLink, useNavigate } from "react-router";
 import { useState } from "react";
 import { logout } from "../services/auth-service";
@@ -58,13 +59,15 @@ export default function Header() {
               History
             </NavLink>
             {user?.roles.includes("ROLE_ADMIN") && (
-              <NavLink
-                className="nav-link"
-                to="/admin"
-                onClick={() => setOpen(false)}
-              >
-                Admin Panel
-              </NavLink>
+              <Dropdown className="admin-navigation">
+                <Dropdown.Toggle variant="link" className="nav-link" id="admin-navigation">Administration</Dropdown.Toggle>
+                <Dropdown.Menu variant="dark">
+                  <Dropdown.Item as={Link} to="/admin/matches" onClick={() => setOpen(false)}>Scores &amp; synchronization<small>Start, finish, correct and sync matches</small></Dropdown.Item>
+                  <Dropdown.Item as={Link} to="/admin/imports" onClick={() => setOpen(false)}>Calendar imports<small>Import fixtures and connect teams</small></Dropdown.Item>
+                  <Dropdown.Divider />
+                  <Dropdown.Item as={Link} to="/admin" onClick={() => setOpen(false)}>Catalog &amp; users<small>Sports, competitions, teams and match records</small></Dropdown.Item>
+                </Dropdown.Menu>
+              </Dropdown>
             )}
           </div>
           <div className="header-account d-flex gap-3 align-items-center py-2 py-lg-0">

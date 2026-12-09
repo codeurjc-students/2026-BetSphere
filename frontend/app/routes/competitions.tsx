@@ -1,7 +1,8 @@
+import { getByCompetition } from "../services/match-service";
 import type { Route } from "./+types/competitions";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import { getById } from "../services/competition-service";
-import FixtureExplorer from "../components/FixtureExplorer";
+import FixtureSchedule from "../components/FixtureSchedule";
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
   const id = Number(params.id);
@@ -14,8 +15,6 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
 export default function CompetitionPage({
   loaderData: competition,
 }: Route.ComponentProps) {
-  const [searchParams] = useSearchParams();
-  const showAll = searchParams.get("view") === "all";
   return (
     <main className="container-xl arena-page">
       <Link className="back-link" to={`/sport/${competition.sport.id}`}>{competition.sport.name}</Link>
@@ -31,7 +30,7 @@ export default function CompetitionPage({
       <section className="competition-board">
         <div>
           <h2 className="section-title mb-3">Schedule</h2>
-          <FixtureExplorer key={`${competition.id}-${showAll}`} matches={competition.matches} initialFilter={showAll ? "All" : "Upcoming"} />
+          <FixtureSchedule key={competition.id} matches={competition.matches} refreshMatches={signal => getByCompetition(competition.id, signal)} />
         </div>
         <aside>
           <h2 className="section-title mb-3">Teams</h2>

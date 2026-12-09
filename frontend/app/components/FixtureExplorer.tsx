@@ -1,3 +1,4 @@
+import { useLiveData, isOngoing } from "../hooks/useLiveData";
 import { useState } from "react";
 import { Link } from "react-router";
 import type { MatchDTO } from "../dtos/MatchDTO";
@@ -17,41 +18,50 @@ type RemoteSearch = {
 };
 
 export default function FixtureExplorer({
-  matches, initialFilter = "All", remoteSearch,
+  matches: initialMatches, refreshMatches, date = null, emptyMessage, showStatusFilters = true, initialFilter = "All", remoteSearch,
 }: {
   matches: MatchDTO[];
+  refreshMatches?: (signal: AbortSignal) => Promise<MatchDTO[]>;
   initialFilter?: FixtureStatus;
+  date?: string | null;
+  showStatusFilters?: boolean;
+  emptyMessage?: string;
   remoteSearch?: RemoteSearch;
 }) {
+  const live = useLiveData(initialMatches, signal => refreshMatches!(signal), rows => Boolean(refreshMatches) && rows.some(isOngoing));
+  const matches = live.data;
   const [localFilter, setLocalFilter] = useState(initialFilter);
   const [localQuery, setLocalQuery] = useState("");
-  const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
-  const filter = remoteSearch?.filter ?? localFilter;
+  const [pagination, setPagination] = useState({ date, limit: PAGE_SIZE });
+  const visibleLimit = pagination.date === date ? pagination.limit : PAGE_SIZE;
+  const filter = date ? "All" : remoteSearch?.filter ?? localFilter;
   const query = remoteSearch?.query ?? localQuery;
   const changeFilters = remoteSearch?.onChange ?? ((text, status) => {
     setLocalQuery(text);
     setLocalFilter(status);
-    setVisibleLimit(PAGE_SIZE);
+    setPagination({ date, limit: PAGE_SIZE });
   });
   const search = query.trim().toLowerCase();
   const filteredMatches = remoteSearch ? matches : matches.filter((match) => {
+    if (date && match.matchDate.slice(0, 10) !== date) return false;
     const finished = match.gameStatus === "FINISHED";
     const upcoming = match.gameStatus === "SCHEDULED";
     return (filter === "All" || (filter === "Upcoming" ? upcoming : finished))
       && `${match.homeTeam} ${match.awayTeam}`.toLowerCase().includes(search);
-  });
+  }).sort((left, right) => left.matchDate.localeCompare(right.matchDate) || left.id - right.id);
   const visible = remoteSearch ? filteredMatches : filteredMatches.slice(0, visibleLimit);
 
   return (
     <div className="fixture-explorer">
+      {live.failed && <p role="status" className="text-warning small">Could not refresh. Showing the last available scores; retrying automatically.</p>}
       <div className="explorer-toolbar">
-        <div className="segmented" role="group" aria-label="Match status">
+        {showStatusFilters && <div className="segmented" role="group" aria-label="Match status">
           {statuses.map((status) => (
             <button key={status} type="button" aria-pressed={status === filter} onClick={() => changeFilters(query, status)}>
               {status}
             </button>
           ))}
-        </div>
+        </div>}
         <label className="search-field">
           <span aria-hidden="true">⌕</span>
           <span className="visually-hidden">Find a team</span>
@@ -94,7 +104,7 @@ export default function FixtureExplorer({
         </div>
       ) : (
         <div className="empty-panel">
-          <p>{filter === "Upcoming" && !search ? "No upcoming matches." : "No matches available."}</p>
+          <p>{emptyMessage ?? (filter === "Upcoming" && !search ? "No upcoming matches." : "No matches available.")}</p>
           {(filter !== "All" || query) && (
             <button type="button" className="btn btn-outline-light" onClick={() => changeFilters("", "All")}>
               Clear filters
@@ -103,7 +113,7 @@ export default function FixtureExplorer({
         </div>
       )}
       {!remoteSearch && visible.length < filteredMatches.length && (
-        <LoadMore onClick={() => setVisibleLimit((limit) => limit + PAGE_SIZE)} />
+        <LoadMore onClick={() => setPagination({ date, limit: visibleLimit + PAGE_SIZE })} />
       )}
     </div>
   );

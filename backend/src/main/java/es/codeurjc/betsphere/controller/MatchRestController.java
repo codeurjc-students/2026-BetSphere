@@ -3,6 +3,8 @@ package es.codeurjc.betsphere.controller;
 import static org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentRequest;
 
 import java.net.URI;
+import java.time.LocalDate;
+import org.springframework.format.annotation.DateTimeFormat;
 import java.security.Principal;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -16,6 +18,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -51,11 +55,19 @@ public class MatchRestController {
         this.synchronization = synchronization;
     }
 
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<Map<String, String>> invalidParameter(MethodArgumentTypeMismatchException exception) {
+        String message = "date".equals(exception.getName()) ? "Invalid date. Use YYYY-MM-DD." : "Invalid request parameter.";
+        return ResponseEntity.badRequest().body(Map.of("error", message));
+    }
+
     @GetMapping({"", "/"})
     @Transactional(readOnly = true)
     public ResponseEntity<Page<MatchDTO>> getMatches(@RequestParam(name = "q", required = false) String query,
-            @RequestParam(required = false) String status, @SortDefault("id") Pageable pageable) {
-        return ResponseEntity.ok(matchService.searchMatches(query, status, pageable).map(mapper::toDTO));
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @SortDefault("id") Pageable pageable) {
+        return ResponseEntity.ok(matchService.searchMatches(query, status, date, pageable).map(mapper::toDTO));
     }
 
     @GetMapping("/by-competition/{competitionId}")

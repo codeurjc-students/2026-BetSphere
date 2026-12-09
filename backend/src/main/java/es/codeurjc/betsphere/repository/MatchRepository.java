@@ -39,9 +39,10 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
                 or (:status = 'PLAYING' and m.gameStatus = 'LIVE')
                 or (:status = 'LIVE' and m.gameStatus = 'PLAYING'))
             and (:fromDate is null or m.matchDate >= :fromDate)
+            and (:toDate is null or m.matchDate < :toDate)
             """)
     Page<Match> search(@Param("query") String query, @Param("status") String status,
-            @Param("fromDate") LocalDateTime fromDate, Pageable pageable);
+            @Param("fromDate") LocalDateTime fromDate, @Param("toDate") LocalDateTime toDate, Pageable pageable);
 
     @Override
     @EntityGraph(attributePaths = {"homeTeamRef", "awayTeamRef", "competition"})

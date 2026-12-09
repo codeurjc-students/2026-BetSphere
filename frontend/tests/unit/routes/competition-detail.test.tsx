@@ -19,8 +19,9 @@ it("lists finished matches only in the full schedule", () => {
     teams: [], matches: [match],
   }} /></MemoryRouter>);
 
-  expect(screen.getByText("No upcoming matches.")).toBeInTheDocument();
+  expect(screen.getByText("No fixtures for this day. Choose another date or open All dates.")).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: /Valencia vs Sevilla/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "All dates" }));
   fireEvent.click(screen.getByRole("button", { name: "Finished" }));
   expect(screen.getByRole("link", { name: /Valencia vs Sevilla/ })).toHaveAttribute("href", "/match/1");
   fireEvent.change(screen.getByRole("searchbox", { name: "Find a team" }), { target: { value: "Barcelona" } });
@@ -29,8 +30,8 @@ it("lists finished matches only in the full schedule", () => {
   expect(screen.getByRole("link", { name: /Valencia vs Sevilla/ })).toBeInTheDocument();
 });
 
-it("keeps overdue scheduled fixtures in Upcoming", () => {
-  render(<MemoryRouter><CompetitionPage loaderData={{
+it("keeps overdue scheduled fixtures in the full calendar", () => {
+  render(<MemoryRouter initialEntries={["/?date=all"]}><CompetitionPage loaderData={{
     id: 1, name: "La Liga", country: "Spain", iconUrl: null,
     sport: { id: 1, name: "Football", iconUrl: null, scoreRule: "FOOTBALL" },
     defaultBestOfSets: null, teams: [], matches: [{
@@ -72,6 +73,7 @@ it("shows competition fixtures ten at a time and restarts pagination when filter
     teams: [], matches,
   }} /></MemoryRouter>);
 
+  fireEvent.click(screen.getByRole("button", { name: "All dates" }));
   const fixtures = () => screen.queryAllByRole("link", { name: /Home \d+ vs Away \d+/ });
   const loadMore = () => screen.getByRole("button", { name: "Load more" });
   const search = screen.getByRole("searchbox", { name: "Find a team" });

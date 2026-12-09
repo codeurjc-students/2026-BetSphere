@@ -29,7 +29,7 @@ function MatchesTestRoute() {
   return <MatchList loaderData={loaderData} />;
 }
 
-function renderMatchesRoute() {
+function renderMatchesRoute(entry = "/?date=all") {
   const routes: RouteObject[] = [
     {
       path: "/",
@@ -39,7 +39,7 @@ function renderMatchesRoute() {
       ErrorBoundary
     },
   ];
-  const router = createMemoryRouter(routes, { initialEntries: ["/"] });
+  const router = createMemoryRouter(routes, { initialEntries: [entry] });
   activeRouters.push(router);
 
   render(<RouterProvider router={router} />);
