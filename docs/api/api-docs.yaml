@@ -840,7 +840,7 @@ paths:
       summary: "List matches"
       operationId: "operation21"
       security: []
-      description: "Paginated list. The path without a trailing slash is also supported. Results default to ascending ID order. Search and status filters are applied before pagination. An unknown status returns an empty page."
+      description: "Paginated list. The path without a trailing slash is also supported. Results default to ascending ID order. Search, status and calendar-date filters are applied before pagination. Omitting date preserves the full schedule. An unknown status returns an empty page."
       parameters:
         -
           name: "page"
@@ -881,8 +881,19 @@ paths:
           schema:
             type: "string"
           example: "SCHEDULED"
-          description: "Exact status: SCHEDULED, PLAYING or FINISHED. SCHEDULED excludes fixtures whose scheduled date is in the past."
+          description: "Exact status: SCHEDULED, PLAYING, LIVE, POSTPONED, FINISHED or CANCELLED. PLAYING and LIVE are aliases."
+        -
+          name: "date"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            format: "date"
+          example: "2026-12-09"
+          description: "Calendar date in YYYY-MM-DD. Includes stored matchDate values from midnight inclusive to the next midnight exclusive, before pagination. Dates are compared in the stored fixture calendar, without a UTC conversion."
       responses:
+        "400":
+          description: "Malformed calendar date or request parameter."
         "200":
           description: "Operation completed."
           content:
@@ -1938,6 +1949,29 @@ components:
           type: "string"
         competition:
           $ref: "#/components/schemas/CompetitionSummaryDTO"
+        synchronization:
+          nullable: true
+          description: "Provider freshness metadata, or null for a manually maintained match."
+          allOf:
+            - $ref: "#/components/schemas/MatchSyncControlDTO"
+    MatchSyncControlDTO:
+      type: "object"
+      properties:
+        matchId:
+          type: "integer"
+          format: "int64"
+        provider:
+          type: "string"
+          enum: ["FOOTBALL_DATA"]
+        paused:
+          type: "boolean"
+        lastSuccessfulSyncAt:
+          type: "string"
+          format: "date-time"
+          nullable: true
+        stale:
+          type: "boolean"
+          description: "True when paused, never synchronized or an active feed exceeds the configured freshness threshold. Confirmed final results do not expire."
     CompetitionDTO:
       type: "object"
       properties:

@@ -8,6 +8,16 @@ import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
 import es.codeurjc.betsphere.model.Match;
+import es.codeurjc.betsphere.model.MatchScore;
+import es.codeurjc.betsphere.model.ExternalMatchReference;
+import es.codeurjc.betsphere.model.SportsDataProvider;
+import es.codeurjc.betsphere.repository.ExternalMatchReferenceRepository;
+import es.codeurjc.betsphere.client.footballdata.FootballDataClient;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import java.time.Instant;
+import java.util.List;
+import static org.mockito.Mockito.when;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.nio.file.Files;
@@ -21,12 +31,146 @@ import es.codeurjc.betsphere.support.BrowserTestSupport;
 
 class BetSphereUiE2ETest extends BrowserTestSupport {
 
+    @Autowired
+    private ExternalMatchReferenceRepository synchronizationReferences;
+    @MockitoBean
+    private FootballDataClient provider;
+
+    @Test
+    void liveScoresRefreshAndAdministratorCanPauseCorrectAndResume(ChromeDriver driver) throws Exception {
+        Match match = createOperationsMatch("La Liga", "Real Madrid", "Barcelona", null);
+        match.setGameStatus("PLAYING");
+        match.setScore(MatchScore.totals(0, 0));
+        matchRepository.save(match);
+        ExternalMatchReference reference = new ExternalMatchReference(SportsDataProvider.FOOTBALL_DATA, 9900003L, match);
+        reference.setLastSuccessfulSyncAt(Instant.now());
+        synchronizationReferences.save(reference);
+        when(provider.fetchMatches(List.of(9900003L))).thenReturn(List.of());
+        String baseUrl = "http://127.0.0.1:" + FRONTEND_PORT;
+        WebDriverWait wait = new WebDriverWait(driver, Duration.ofSeconds(60));
+        try {
+            driver.manage().window().setSize(new org.openqa.selenium.Dimension(1280, 900));
+            driver.get(baseUrl + "/match/" + match.getId());
+            wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("[aria-label='Score 0 – 0']")));
+            wait.until(ExpectedConditions.textToBePresentInElementLocated(By.cssSelector(".match-synchronization"), "Data up to date"));
+            saveOperationsScreenshot(driver, "synchronization-public-desktop");
+            match.setScore(MatchScore.totals(1, 0));
+            matchRepository.save(match);
+            wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("[aria-label='Score 1 – 0']")));
+            assertThat(driver.getCurrentUrl()).endsWith("/match/" + match.getId());
+
+            openAdminTab(driver, "Matches");
+            driver.get(baseUrl + "/admin/matches/" + match.getId());
+            By pause = By.xpath("//button[normalize-space()='Pause synchronization']");
+            wait.until(ExpectedConditions.elementToBeClickable(pause));
+            assertThat(driver.findElement(By.id("score-home")).isEnabled()).isFalse();
+            activateWithKeyboard(driver, wait, pause);
+            wait.until(ExpectedConditions.elementToBeClickable(By.id("score-home")));
+            assertThat(driver.findElement(By.xpath("//button[normalize-space()='Synchronize now']")).isEnabled()).isFalse();
+            setOperationsInput(driver, "score-home", "2");
+            saveOperationsScore(driver, wait);
+            assertThat(matchRepository.findById(match.getId()).orElseThrow().getScore()).isEqualTo(MatchScore.totals(2, 0));
+            driver.manage().window().setSize(new org.openqa.selenium.Dimension(400, 900));
+            driver.executeCdpCommand("Emulation.setDeviceMetricsOverride", java.util.Map.of(
+                    "width", 400, "height", 900, "deviceScaleFactor", 1, "mobile", false));
+            assertThat(((Number) driver.executeScript("return window.innerWidth")).intValue()).isEqualTo(400);
+            By resume = By.xpath("//button[normalize-space()='Resume synchronization']");
+            activateWithKeyboard(driver, wait, resume);
+            wait.until(ExpectedConditions.elementToBeClickable(pause));
+            assertThat(driver.findElement(By.id("score-home")).isEnabled()).isFalse();
+            assertThat(((Number) driver.executeScript("return document.documentElement.scrollWidth <= window.innerWidth ? 0 : 1")).intValue()).isZero();
+            saveOperationsScreenshot(driver, "synchronization-admin-mobile");
+            activateWithKeyboard(driver, wait, By.xpath("//button[normalize-space()='Synchronize now']"));
+            wait.until(ExpectedConditions.textToBePresentInElementLocated(By.cssSelector("[role='alert']"), "The provider did not return this match"));
+            assertThat(matchRepository.findById(match.getId()).orElseThrow().getScore()).isEqualTo(MatchScore.totals(2, 0));
+            driver.get(baseUrl + "/match/" + match.getId());
+            wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("[aria-label='Score 2 – 0']")));
+            saveOperationsScreenshot(driver, "synchronization-public-mobile");
+            driver.executeCdpCommand("Emulation.clearDeviceMetricsOverride", java.util.Map.of());
+        } finally {
+            synchronizationReferences.deleteById(reference.getId());
+            matchRepository.deleteById(match.getId());
+        }
+    }
+
+    @Test
+    void calendarStartsTodayAndAdminMenuOpensScoreSynchronization(ChromeDriver driver) throws Exception {
+        java.time.LocalDate today = java.time.LocalDate.now();
+        Match tomorrow = matchRepository.save(new Match("Tomorrow United", "Visitor", today.plusDays(1).atTime(18, 0), 2.0, 3.0, 4.0, "SCHEDULED"));
+        String baseUrl = "http://127.0.0.1:" + FRONTEND_PORT;
+        WebDriverWait wait = new WebDriverWait(driver, Duration.ofSeconds(60));
+        driver.manage().window().setSize(new org.openqa.selenium.Dimension(1280, 900));
+        driver.get(baseUrl + "/matches");
+        wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector(".calendar-day[aria-label='" + today + "'][aria-pressed='true']")));
+        assertThat(driver.findElements(MATCH_LINKS)).hasSize(1);
+        assertThat(driver.findElements(By.xpath("//button[normalize-space()='Finished']"))).isEmpty();
+        saveOperationsScreenshot(driver, "calendar-desktop");
+        activateWithKeyboard(driver, wait, By.cssSelector("button[aria-label='Next day']"));
+        wait.until(ExpectedConditions.urlContains("date=" + today.plusDays(1)));
+        wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("main a[href='/match/" + tomorrow.getId() + "']")));
+        driver.manage().window().setSize(new org.openqa.selenium.Dimension(400, 900));
+        driver.executeCdpCommand("Emulation.setDeviceMetricsOverride", java.util.Map.of("width", 400, "height", 900, "deviceScaleFactor", 1, "mobile", false));
+        assertThat(((Number) driver.executeScript("return document.documentElement.scrollWidth <= window.innerWidth ? 0 : 1")).intValue()).isZero();
+        saveOperationsScreenshot(driver, "calendar-mobile");
+        activateWithKeyboard(driver, wait, By.xpath("//button[normalize-space()='All dates']"));
+        wait.until(ExpectedConditions.elementToBeClickable(By.xpath("//button[normalize-space()='Finished']")));
+        driver.executeCdpCommand("Emulation.clearDeviceMetricsOverride", java.util.Map.of());
+        driver.manage().window().setSize(new org.openqa.selenium.Dimension(1280, 900));
+        openAdminTab(driver, "Matches");
+        saveOperationsScreenshot(driver, "admin-tasks-desktop");
+        activateWithKeyboard(driver, wait, By.id("admin-navigation"));
+        saveOperationsScreenshot(driver, "admin-menu-desktop");
+        activateWithKeyboard(driver, wait, By.cssSelector(".admin-navigation a[href='/admin/matches']"));
+        wait.until(ExpectedConditions.textToBePresentInElementLocated(By.tagName("h1"), "Scores & synchronization"));
+        assertThat(driver.getCurrentUrl()).endsWith("/admin/matches");
+        driver.manage().window().setSize(new org.openqa.selenium.Dimension(400, 900));
+        driver.executeCdpCommand("Emulation.setDeviceMetricsOverride", java.util.Map.of("width", 400, "height", 900, "deviceScaleFactor", 1, "mobile", false));
+        activateWithKeyboard(driver, wait, By.cssSelector("button[aria-label='Toggle navigation']"));
+        activateWithKeyboard(driver, wait, By.id("admin-navigation"));
+        wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector(".admin-navigation .dropdown-menu.show")));
+        assertThat(((Number) driver.executeScript("return document.documentElement.scrollWidth <= window.innerWidth ? 0 : 1")).intValue()).isZero();
+        saveOperationsScreenshot(driver, "admin-menu-mobile");
+        new org.openqa.selenium.interactions.Actions(driver).sendKeys(Keys.ESCAPE).perform();
+        wait.until(ExpectedConditions.invisibilityOfElementLocated(By.cssSelector(".admin-navigation .dropdown-menu.show")));
+        activateWithKeyboard(driver, wait, By.id("admin-navigation"));
+        activateWithKeyboard(driver, wait, By.cssSelector(".admin-navigation a[href='/admin/imports']"));
+        wait.until(ExpectedConditions.urlToBe(baseUrl + "/admin/imports"));
+        driver.executeCdpCommand("Emulation.clearDeviceMetricsOverride", java.util.Map.of());
+    }
+
+    @Test
+    void competitionAndTeamReuseTheDailyCalendar(ChromeDriver driver) throws Exception {
+        Match fixture = createOperationsMatch("La Liga", "Real Madrid", "Barcelona", null);
+        java.time.LocalDate tomorrow = java.time.LocalDate.now().plusDays(1);
+        fixture.setMatchDate(tomorrow.atTime(18, 0));
+        matchRepository.save(fixture);
+        String baseUrl = "http://127.0.0.1:" + FRONTEND_PORT;
+        WebDriverWait wait = new WebDriverWait(driver, Duration.ofSeconds(60));
+        driver.manage().window().setSize(new org.openqa.selenium.Dimension(1280, 900));
+        driver.get(baseUrl + "/competition/" + fixture.getCompetition().getId());
+        wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector(".calendar-day[aria-pressed='true']")));
+        assertThat(driver.findElements(MATCH_LINKS)).isEmpty();
+        activateWithKeyboard(driver, wait, By.cssSelector("button[aria-label='Next day']"));
+        wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("main a[href='/match/" + fixture.getId() + "']")));
+        saveOperationsScreenshot(driver, "competition-calendar-desktop");
+        driver.manage().window().setSize(new org.openqa.selenium.Dimension(400, 900));
+        driver.executeCdpCommand("Emulation.setDeviceMetricsOverride", java.util.Map.of("width", 400, "height", 900, "deviceScaleFactor", 1, "mobile", false));
+        assertThat(((Number) driver.executeScript("return document.documentElement.scrollWidth <= window.innerWidth ? 0 : 1")).intValue()).isZero();
+        saveOperationsScreenshot(driver, "competition-calendar-mobile");
+        driver.get(baseUrl + "/team/" + fixture.getHomeTeamRef().getId() + "?date=" + tomorrow);
+        wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("main a[href='/match/" + fixture.getId() + "']")));
+        saveOperationsScreenshot(driver, "team-calendar-mobile");
+        activateWithKeyboard(driver, wait, By.xpath("//button[normalize-space()='All dates']"));
+        wait.until(ExpectedConditions.visibilityOfElementLocated(By.xpath("//button[normalize-space()='Finished']")));
+        driver.executeCdpCommand("Emulation.clearDeviceMetricsOverride", java.util.Map.of());
+    }
+
     private static final By MATCH_LINKS = By.cssSelector("main a[href^='/match/']");
 
     @Test
     void mainPageShowsMatches(ChromeDriver driver) {
         try {
-            driver.get("http://127.0.0.1:" + FRONTEND_PORT + "/matches");
+            driver.get("http://127.0.0.1:" + FRONTEND_PORT + "/matches?date=all");
 
             WebDriverWait wait = new WebDriverWait(driver, Duration.ofSeconds(60));
             wait.until(ExpectedConditions.textToBePresentInElementLocated(By.tagName("body"), "Real Madrid"));
@@ -46,7 +190,7 @@ class BetSphereUiE2ETest extends BrowserTestSupport {
                     LocalDateTime.now().plusDays(i), 2.10, 3.40, 3.20, "SCHEDULED"));
         }
 
-        driver.get("http://127.0.0.1:" + FRONTEND_PORT + "/matches");
+        driver.get("http://127.0.0.1:" + FRONTEND_PORT + "/matches?date=all");
         var wait = new WebDriverWait(driver, Duration.ofSeconds(60));
         By loadMore = By.xpath("//button[normalize-space()='Load more']");
         var firstPage = wait.until(ExpectedConditions.numberOfElementsToBe(MATCH_LINKS, 10))
@@ -74,13 +218,13 @@ class BetSphereUiE2ETest extends BrowserTestSupport {
         }
         matchRepository.save(new Match("Search United", "Future Opponent",
                 LocalDateTime.now().plusDays(1), 2.0, 3.0, 4.0, "SCHEDULED"));
-        driver.get("http://127.0.0.1:" + FRONTEND_PORT + "/matches");
+        driver.get("http://127.0.0.1:" + FRONTEND_PORT + "/matches?date=all");
         var wait = new WebDriverWait(driver, Duration.ofSeconds(60));
         By search = By.cssSelector("input[type='search']");
         By loadMore = By.xpath("//button[normalize-space()='Load more']");
         wait.until(ExpectedConditions.visibilityOfElementLocated(search)).sendKeys("sEaRcH uNiTeD");
         wait.until(ExpectedConditions.urlContains("q="));
-        wait.until(ExpectedConditions.elementToBeClickable(By.xpath("//button[normalize-space()='Finished']"))).click();
+        activateWithKeyboard(driver, wait, By.xpath("//button[normalize-space()='Finished']"));
         wait.until(ExpectedConditions.urlContains("status=finished"));
         wait.until(ExpectedConditions.numberOfElementsToBe(MATCH_LINKS, 10));
         wait.until(webDriver -> webDriver.findElements(MATCH_LINKS).stream()
@@ -98,7 +242,7 @@ class BetSphereUiE2ETest extends BrowserTestSupport {
         driver.findElement(search).sendKeys(Keys.chord(Keys.CONTROL, "a"), "NoSuchTeam");
         wait.until(ExpectedConditions.visibilityOfElementLocated(By.xpath("//p[normalize-space()='No matches available.']")));
         assertThat(driver.findElements(MATCH_LINKS)).isEmpty();
-        wait.until(ExpectedConditions.elementToBeClickable(By.xpath("//button[normalize-space()='Clear filters']"))).click();
+        activateWithKeyboard(driver, wait, By.xpath("//button[normalize-space()='Clear filters']"));
         wait.until(webDriver -> !webDriver.getCurrentUrl().contains("q=") && !webDriver.getCurrentUrl().contains("status="));
         wait.until(ExpectedConditions.numberOfElementsToBe(MATCH_LINKS, 10));
         assertThat(driver.findElement(search).getAttribute("value")).isEmpty();
@@ -108,6 +252,7 @@ class BetSphereUiE2ETest extends BrowserTestSupport {
 
     @Test
     void registrationFormRejectsMinorAndAcceptsAdult(ChromeDriver driver) {
+        driver.manage().window().setSize(new org.openqa.selenium.Dimension(1280, 900));
         driver.get("http://127.0.0.1:" + FRONTEND_PORT + "/register");
         var wait = new WebDriverWait(driver, Duration.ofSeconds(30));
         String username = newRegistrationUsername();
@@ -115,14 +260,14 @@ class BetSphereUiE2ETest extends BrowserTestSupport {
         driver.findElement(By.id("email")).sendKeys(username + "@example.test");
         driver.findElement(By.id("password")).sendKeys("ValidPass1!");
         setBirthDate(driver, "2015-06-15");
-        driver.findElement(By.cssSelector("form button[type='submit']")).click();
+        driver.findElement(By.cssSelector("form button[type='submit']")).sendKeys(Keys.ENTER);
         wait.until(ExpectedConditions.visibilityOfElementLocated(
                 By.cssSelector("#birthDate.is-invalid + .invalid-feedback")));
         assertThat(driver.findElement(By.cssSelector("#birthDate + .invalid-feedback")).getText())
                 .contains("18 years old");
 
         setBirthDate(driver, "1990-06-15");
-        driver.findElement(By.cssSelector("form button[type='submit']")).click();
+        driver.findElement(By.cssSelector("form button[type='submit']")).sendKeys(Keys.ENTER);
         wait.until(ExpectedConditions.urlContains("/login?registered=1"));
     }
 
@@ -209,6 +354,7 @@ class BetSphereUiE2ETest extends BrowserTestSupport {
         wait.until(ExpectedConditions.elementToBeClickable(
                 By.cssSelector("a[href='/competition/" + competition.getId() + "']"))).sendKeys(Keys.ENTER);
         wait.until(ExpectedConditions.textToBePresentInElementLocated(By.tagName("h1"), "La Liga"));
+        activateWithKeyboard(driver, wait, By.xpath("//button[normalize-space()='All dates']"));
 
         var matches = wait.until(ExpectedConditions.numberOfElementsToBe(MATCH_LINKS, 1));
         assertThat(matches).allSatisfy(match -> assertThat(match.getText()).contains("Valencia", "Sevilla"));
@@ -217,7 +363,7 @@ class BetSphereUiE2ETest extends BrowserTestSupport {
     @Test
     void openingMatchShowsBothTeamsAndHomeOdds(ChromeDriver driver) {
         var match = addMatchWithTeams();
-        driver.get("http://127.0.0.1:" + FRONTEND_PORT + "/matches");
+        driver.get("http://127.0.0.1:" + FRONTEND_PORT + "/matches?date=all");
         var wait = new WebDriverWait(driver, Duration.ofSeconds(60));
         wait.until(ExpectedConditions.elementToBeClickable(
                 By.cssSelector("main a[href='/match/" + match.getId() + "']"))).sendKeys(Keys.ENTER);
@@ -620,10 +766,10 @@ class BetSphereUiE2ETest extends BrowserTestSupport {
     }
 
     private void activateWithKeyboard(ChromeDriver driver, WebDriverWait wait, By locator) {
-        var element = wait.until(ExpectedConditions.elementToBeClickable(locator));
+        org.openqa.selenium.WebElement element = wait.until(ExpectedConditions.elementToBeClickable(locator));
         driver.executeScript("arguments[0].scrollIntoView({block: 'center', behavior: 'instant'}); arguments[0].focus({preventScroll: true});", element);
         wait.until(webDriver -> webDriver.switchTo().activeElement().equals(element));
-        element.sendKeys(Keys.ENTER);
+        new org.openqa.selenium.interactions.Actions(driver).sendKeys(Keys.ENTER).perform();
     }
 
     private void setBirthDate(ChromeDriver driver, String date) {

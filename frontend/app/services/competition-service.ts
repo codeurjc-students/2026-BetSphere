@@ -14,8 +14,8 @@ export async function uploadCompetitionImage(id: number, file: File): Promise<st
     return (await res.json()).url;
 }
 
-export async function getCompetitions(): Promise<CompetitionDTO[]>{
-    const res = await apiFetch(`${API_URL}/?page=0&size=10000`)
+export async function getCompetitions(signal?: AbortSignal): Promise<CompetitionDTO[]>{
+    const res = await apiFetch(`${API_URL}/?page=0&size=10000`, { signal })
     const page = await res.json();
     return Array.isArray(page) ? page : page.content;
 }

@@ -779,3 +779,29 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--green); outline
     .explorer-toolbar .search-field { flex: 1 0 100%; }
     .home-schedule .home-section-header { flex-wrap: wrap; }
 }
+
+.match-synchronization { margin: 1rem 0; padding: .75rem 0; border-top: 1px solid var(--line); color: var(--ink); overflow-wrap: anywhere; }
+
+.match-operations .form-control:disabled, .match-operations .form-select:disabled { background-color: var(--canvas); color: var(--muted); opacity: 1; border-color: var(--line); }
+
+/* Date navigation keeps the selected day separate from the full schedule filters. */
+.match-calendar { margin: 1.5rem 0; padding: 1.25rem 0; border-block: 1px solid var(--line); }
+.calendar-heading, .calendar-actions { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.calendar-jump { display: flex; align-items: center; gap: .75rem; color: var(--muted); font-size: .85rem; }
+.calendar-jump input { width: auto; }
+.calendar-days { display: flex; align-items: stretch; gap: .5rem; margin-top: 1rem; }
+.calendar-strip { display: flex; gap: .5rem; overflow-x: auto; flex: 1; min-width: 0; padding: .25rem; }
+.calendar-day { flex: 1 0 90px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); padding: .8rem .5rem; border-radius: .4rem; }
+.calendar-day span, .calendar-day time { display: block; }
+.calendar-day span { font-weight: 700; }
+.calendar-day time { color: var(--muted); font-size: .75rem; margin-top: .2rem; }
+.calendar-day[aria-pressed="true"] { border-color: var(--green); outline: 1px solid var(--green); }
+.calendar-arrow { border: 0; background: transparent; color: var(--ink); font-size: 2rem; padding: 0 .6rem; }
+.admin-navigation .dropdown-menu { background: var(--paper); border-color: var(--line); min-width: 20rem; max-width: calc(100vw - 2rem); }
+.admin-navigation .dropdown-item { white-space: normal; color: var(--ink); padding: .75rem 1rem; }
+.admin-navigation small { display: block; color: var(--muted); font-size: .75rem; margin-top: .2rem; }
+.admin-task-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.admin-task-links a { text-decoration: none; color: var(--ink); }
+.admin-task-links strong { display: block; font-size: 1.15rem; color: var(--green); margin-bottom: .5rem; }
+.admin-task-links span { color: var(--muted); }
+@media (max-width: 575px) { .admin-task-links { grid-template-columns: 1fr; } .calendar-jump { flex-wrap: wrap; } .calendar-day { flex-basis: 84px; } .admin-navigation .dropdown-menu { min-width: 0; width: 100%; } }

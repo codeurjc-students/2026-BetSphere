@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import type { Route } from "./+types/team";
 import { getTeam } from "../services/team-service";
 import { getCompetitions } from "../services/competition-service";
-import FixtureExplorer from "../components/FixtureExplorer";
+import FixtureSchedule from "../components/FixtureSchedule";
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
   const id = Number(params.id);
@@ -57,8 +57,8 @@ export default function TeamPage({ loaderData: data }: Route.ComponentProps) {
       </section>
       <section className="mt-5" aria-labelledby="team-calendar-title">
         <div className="section-heading"><h2 className="section-title" id="team-calendar-title">Team calendar</h2></div>
-        <p className="muted">Saved fixtures across this team’s competitions. Use the filters to see upcoming matches or results.</p>
-        <FixtureExplorer key={team.id} matches={matches} initialFilter="All" />
+        <p className="muted">Saved fixtures across this team’s competitions. Choose a day or open All dates to browse upcoming matches and results.</p>
+        <FixtureSchedule key={team.id} matches={matches} refreshMatches={async signal => (await getCompetitions(signal)).flatMap(row => row.matches).filter(row => row.homeTeamId === team.id || row.awayTeamId === team.id)} />
       </section>
     </main>
   );

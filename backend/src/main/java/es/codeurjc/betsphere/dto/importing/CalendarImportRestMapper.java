@@ -7,9 +7,19 @@ import es.codeurjc.betsphere.model.importing.CalendarImportResult;
 import es.codeurjc.betsphere.model.importing.CompetitionMappingResult;
 import es.codeurjc.betsphere.model.importing.TeamResolutionResult;
 import es.codeurjc.betsphere.model.importing.MappingResetPreview;
+import es.codeurjc.betsphere.model.importing.MatchSyncResult;
+import es.codeurjc.betsphere.model.importing.MatchSyncControl;
 
 @Component
 public class CalendarImportRestMapper {
+
+    public MatchSyncControlDTO toDTO(MatchSyncControl control) {
+        return new MatchSyncControlDTO(control.matchId(), control.paused(), control.lastSuccessfulSyncAt(), control.provider(), control.stale());
+    }
+
+    public MatchSyncResultDTO toDTO(MatchSyncResult result) {
+        return new MatchSyncResultDTO(result.matchId(), result.outcome().name());
+    }
 
     public MappingResetPreviewDTO toDTO(MappingResetPreview preview) {
         return new MappingResetPreviewDTO(preview.competitionId(), preview.competitionName(), preview.provider().name(),

@@ -77,6 +77,30 @@ class MatchApiE2ETest {
     }
 
     @Test
+    void filtersCalendarDayBeforePaginationAndExcludesTheNextMidnight() {
+        LocalDateTime start = LocalDateTime.of(2040, 2, 29, 0, 0);
+        matchRepository.save(new Match("Chelsea", "Before", start.minusSeconds(1), 2.0, 3.0, 4.0, "FINISHED"));
+        matchRepository.save(new Match("Chelsea", "Opening", start, 2.0, 3.0, 4.0, "FINISHED"));
+        matchRepository.save(new Match("Last", "Chelsea", start.plusDays(1).minusSeconds(1), 2.0, 3.0, 4.0, "FINISHED"));
+        matchRepository.save(new Match("Chelsea", "After", start.plusDays(1), 2.0, 3.0, 4.0, "FINISHED"));
+        matchRepository.save(new Match("Chelsea", "Scheduled", start.plusHours(12), 2.0, 3.0, 4.0, "SCHEDULED"));
+        given().port(port).queryParam("date", "2040-02-29").queryParam("q", "chelsea").queryParam("status", "FINISHED")
+                .queryParam("page", 1).queryParam("size", 1).queryParam("sort", "id,asc")
+                .get("/api/v1/matches/").then().statusCode(200).body("totalElements", equalTo(2))
+                .body("content.size()", equalTo(1)).body("content[0].homeTeam", equalTo("Last"));
+        given().port(port).queryParam("date", "2040-02-29").get("/api/v1/matches/").then().statusCode(200)
+                .body("totalElements", equalTo(3));
+        given().port(port).get("/api/v1/matches/").then().statusCode(200).body("totalElements", equalTo(5));
+    }
+
+    @Test
+    void rejectsMalformedCalendarDatesThroughHttp() {
+        given().port(port).queryParam("date", "2040-02-30").get("/api/v1/matches/").then().statusCode(400)
+                .body("error", equalTo("Invalid date. Use YYYY-MM-DD."));
+        given().port(port).queryParam("date", "yesterday").get("/api/v1/matches/").then().statusCode(400);
+    }
+
+    @Test
     void searchesByEitherTeamAndStatusBeforePaginating() {
         LocalDateTime now = LocalDateTime.now();
         matchRepository.save(new Match("Arsenal", "Everton", now, 2.0, 3.0, 4.0, "FINISHED"));

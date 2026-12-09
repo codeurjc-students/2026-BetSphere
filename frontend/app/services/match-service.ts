@@ -14,26 +14,31 @@ export async function getMatches(): Promise<MatchDTO[]>{
 }
 
 export async function getMatchesPage(
-    page = 0, size = 10, filters: { query?: string; status?: string; signal?: AbortSignal } = {},
+    page = 0, size = 10, filters: { query?: string; status?: string; date?: string; signal?: AbortSignal } = {},
 ): Promise<PageDTO<MatchDTO>> {
     const params = new URLSearchParams({ page: String(page), size: String(size) });
     if (filters.query?.trim()) params.set("q", filters.query.trim());
     if (filters.status) params.set("status", filters.status);
+    if (filters.date) {
+        params.set("date", filters.date);
+        params.append("sort", "matchDate,asc");
+        params.append("sort", "id,asc");
+    }
     const res = await apiFetch(`${API_URL}/?${params}`, { signal: filters.signal });
     return res.json();
 }
 
-export async function getMatchById(id: number): Promise<MatchViewDTO> {
+export async function getMatchById(id: number, signal?: AbortSignal): Promise<MatchViewDTO> {
     try {
-        const res = await apiFetch(`${API_URL}/${id}`);
+        const res = await apiFetch(`${API_URL}/${id}`, { signal });
         return res.json();
     } catch (error) {
         throwRouteResponse(error, "Could not load match.");
     }
 }
 
-export async function getByCompetition(competitionId: number): Promise<MatchDTO[]> {
-    const res = await apiFetch(`${API_URL}/by-competition/${competitionId}`);
+export async function getByCompetition(competitionId: number, signal?: AbortSignal): Promise<MatchDTO[]> {
+    const res = await apiFetch(`${API_URL}/by-competition/${competitionId}`, { signal });
     return res.json();
 }
 

@@ -12,8 +12,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import es.codeurjc.betsphere.client.footballdata.FootballDataClientException;
 
 /** Error-to-HTTP translation scoped to import operations. */
-@RestControllerAdvice(assignableTypes = CalendarImportRestController.class)
-public class CalendarImportExceptionHandler {
+@RestControllerAdvice(assignableTypes = {CalendarImportRestController.class, MatchSyncRestController.class})
+public class ImportExceptionHandler {
 
     @ExceptionHandler(NoSuchElementException.class)
     public ResponseEntity<Map<String, String>> notFound(NoSuchElementException exception) {

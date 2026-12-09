@@ -42,6 +42,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 import es.codeurjc.betsphere.client.footballdata.FootballDataClientException;
 import es.codeurjc.betsphere.controller.CalendarImportRestController;
+import es.codeurjc.betsphere.controller.MatchSyncRestController;
 import es.codeurjc.betsphere.controller.LoginRestController;
 import es.codeurjc.betsphere.controller.WebController;
 import es.codeurjc.betsphere.dto.importing.CalendarImportRestMapper;
@@ -51,6 +52,9 @@ import es.codeurjc.betsphere.model.importing.CalendarImportIssue;
 import es.codeurjc.betsphere.model.importing.CalendarImportIssueReason;
 import es.codeurjc.betsphere.model.importing.CalendarImportResult;
 import es.codeurjc.betsphere.model.importing.CompetitionMappingResult;
+import es.codeurjc.betsphere.model.importing.MatchSyncResult;
+import es.codeurjc.betsphere.model.importing.MatchSyncOutcome;
+import es.codeurjc.betsphere.model.importing.MatchSyncControl;
 import es.codeurjc.betsphere.model.importing.TeamImportReview;
 import es.codeurjc.betsphere.model.importing.TeamResolutionResult;
 import es.codeurjc.betsphere.model.importing.TeamResolutionStatus;
@@ -59,6 +63,8 @@ import es.codeurjc.betsphere.security.SecurityConfig;
 import es.codeurjc.betsphere.security.jwt.JwtTokenProvider;
 import es.codeurjc.betsphere.security.jwt.UserLoginService;
 import es.codeurjc.betsphere.service.CalendarImportService;
+import es.codeurjc.betsphere.service.MatchSyncService;
+import es.codeurjc.betsphere.service.MatchSyncControlService;
 import es.codeurjc.betsphere.service.CompetitionImportService;
 import es.codeurjc.betsphere.service.UserService;
 import es.codeurjc.betsphere.service.CompetitionMappingResetService;
@@ -68,7 +74,7 @@ import jakarta.servlet.http.Cookie;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-@WebMvcTest({CalendarImportRestController.class, LoginRestController.class, WebController.class})
+@WebMvcTest({CalendarImportRestController.class, MatchSyncRestController.class, LoginRestController.class, WebController.class})
 @Import({SecurityConfig.class, CalendarImportRestMapper.class})
 class CalendarImportRestControllerTest {
 
@@ -123,6 +129,8 @@ class CalendarImportRestControllerTest {
     private MockMvc mvc;
     @MockitoBean private CompetitionImportService competitions;
     @MockitoBean private CalendarImportService calendars;
+    @MockitoBean private MatchSyncService synchronization;
+    @MockitoBean private MatchSyncControlService syncControls;
     @MockitoBean private CompetitionMappingResetService resets;
     @MockitoBean private UserService users;
     @MockitoBean private JwtTokenProvider tokens;
@@ -130,6 +138,46 @@ class CalendarImportRestControllerTest {
     @MockitoBean private UserLoginService login;
     private final JsonMapper json = JsonMapper.builder().build();
     private User administrator;
+    private static final String SYNC = "/api/v1/admin/imports/matches/sync";
+    private static final String SYNC_CONTROL = "/api/v1/admin/imports/matches/10/sync-control";
+
+    @Test
+    void synchronizationControlRequiresAdministratorAndCsrfForWrites() throws Exception {
+        mvc.perform(get(SYNC_CONTROL)).andExpect(status().isUnauthorized());
+        mvc.perform(get(SYNC_CONTROL).header("Authorization", "Bearer user-token")).andExpect(status().isForbidden());
+        mvc.perform(mutation(HttpMethod.PUT, SYNC_CONTROL, "", "{\"paused\":true}")).andExpect(status().isUnauthorized());
+        mvc.perform(mutation(HttpMethod.PUT, SYNC_CONTROL, "user-token", "{\"paused\":true}")).andExpect(status().isForbidden());
+        mvc.perform(put(SYNC_CONTROL).header("Authorization", "Bearer admin-token")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"paused\":true}"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(syncControls, synchronization);
+    }
+
+    @Test
+    void administratorCanReadPauseAndExplicitlyResumeWithoutSynchronizing() throws Exception {
+        java.time.Instant syncedAt = java.time.Instant.parse("2026-12-08T12:00:00Z");
+        when(syncControls.getControl(10L)).thenReturn(new MatchSyncControl(10L, false, syncedAt, "FOOTBALL_DATA", false));
+        mvc.perform(get(SYNC_CONTROL).header("Authorization", "Bearer admin-token"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paused").value(false))
+                .andExpect(jsonPath("$.lastSuccessfulSyncAt").value("2026-12-08T12:00:00Z"));
+        when(syncControls.setPaused(10L, true)).thenReturn(new MatchSyncControl(10L, true, syncedAt, "FOOTBALL_DATA", true));
+        mvc.perform(mutation(HttpMethod.PUT, SYNC_CONTROL, "admin-token", "{\"paused\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.matchId").value(10)).andExpect(jsonPath("$.paused").value(true));
+        when(syncControls.setPaused(10L, false)).thenReturn(new MatchSyncControl(10L, false, syncedAt, "FOOTBALL_DATA", false));
+        mvc.perform(mutation(HttpMethod.PUT, SYNC_CONTROL, "admin-token", "{\"paused\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paused").value(false));
+        verifyNoInteractions(synchronization);
+    }
+
+    @Test
+    void synchronizationControlRejectsImplicitValuesAndUsesTheSharedErrorHandler() throws Exception {
+        mvc.perform(mutation(HttpMethod.PUT, SYNC_CONTROL, "admin-token", "{}"))
+                .andExpect(status().isUnprocessableContent());
+        verifyNoInteractions(syncControls);
+        when(syncControls.getControl(10L)).thenThrow(new NoSuchElementException("No mapping"));
+        mvc.perform(get(SYNC_CONTROL).header("Authorization", "Bearer admin-token"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("No mapping"));
+    }
 
     @BeforeEach
     void setUp() {
@@ -251,6 +299,75 @@ class CalendarImportRestControllerTest {
                 .thenThrow(new FootballDataClientException("Provider unavailable", upstream));
 
         mvc.perform(mutation(HttpMethod.POST, BASE + "/calendar", "admin-token", "{\"season\":2026}"))
+                .andExpect(status().is(expected)).andExpect(jsonPath("$.error").value("Provider unavailable"));
+    }
+
+    @Test
+    void synchronizationRequiresAnAdministratorAndCsrf() throws Exception {
+        mvc.perform(mutation(HttpMethod.POST, SYNC, "", "{\"matchIds\":[10,11]}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(mutation(HttpMethod.POST, SYNC, "user-token", "{\"matchIds\":[10,11]}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(SYNC).header("Authorization", "Bearer admin-token")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"matchIds\":[10,11]}"))
+                .andExpect(status().isForbidden()).andExpect(header().string("X-CSRF-Error", "invalid-token"));
+        verifyNoInteractions(synchronization, users);
+    }
+
+    @Test
+    void synchronizationUsesTheSessionAuthorAndReturnsAPerMatchReportWithoutEntities() throws Exception {
+        when(synchronization.synchronizeBatch(List.of(10L, 11L, 12L), administrator)).thenReturn(List.of(
+                new MatchSyncResult(10L, MatchSyncOutcome.UPDATED),
+                new MatchSyncResult(11L, MatchSyncOutcome.MISSING_FROM_FEED),
+                new MatchSyncResult(12L, MatchSyncOutcome.CONFLICT)));
+
+        mvc.perform(mutation(HttpMethod.POST, SYNC, "admin-token",
+                "{\"matchIds\":[10,11,12],\"authorId\":999,\"lastModifiedBy\":\"forged\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].matchId").value(10)).andExpect(jsonPath("$[0].outcome").value("UPDATED"))
+                .andExpect(jsonPath("$[1].outcome").value("MISSING_FROM_FEED"))
+                .andExpect(jsonPath("$[2].outcome").value("CONFLICT"))
+                .andExpect(jsonPath("$[0].match").doesNotExist())
+                .andExpect(content().string(not(containsString("authenticated-admin"))));
+        verify(synchronization).synchronizeBatch(List.of(10L, 11L, 12L), administrator);
+        verify(users).getByEmail("admin@betsphere.test");
+    }
+
+    @Test
+    void synchronizationRejectsAMissingSelectionAndMalformedJsonBeforeCallingTheService() throws Exception {
+        mvc.perform(mutation(HttpMethod.POST, SYNC, "admin-token", "{}"))
+                .andExpect(status().isUnprocessableContent());
+        mvc.perform(mutation(HttpMethod.POST, SYNC, "admin-token", "not-json"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(synchronization, users);
+    }
+
+    @Test
+    void anEmptySynchronizationSelectionReturnsAnEmptyReport() throws Exception {
+        when(synchronization.synchronizeBatch(List.of(), administrator)).thenReturn(List.of());
+        mvc.perform(mutation(HttpMethod.POST, SYNC, "admin-token", "{\"matchIds\":[]}"))
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
+    }
+
+    @Test
+    void synchronizationHasControlledResponsesForInvalidIdsAndMissingMappings() throws Exception {
+        when(synchronization.synchronizeBatch(List.of(-1L), administrator)).thenThrow(new IllegalArgumentException("Invalid match ID"));
+        mvc.perform(mutation(HttpMethod.POST, SYNC, "admin-token", "{\"matchIds\":[-1]}"))
+                .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.error").value("Invalid match ID"));
+        when(synchronization.synchronizeBatch(List.of(99L), administrator)).thenThrow(new NoSuchElementException("No mapping"));
+        mvc.perform(mutation(HttpMethod.POST, SYNC, "admin-token", "{\"matchIds\":[99]}"))
+                .andExpect(status().isNotFound());
+        when(synchronization.synchronizeBatch(List.of(10L), administrator)).thenThrow(new IllegalStateException("Invalid feed"));
+        mvc.perform(mutation(HttpMethod.POST, SYNC, "admin-token", "{\"matchIds\":[10]}"))
+                .andExpect(status().isConflict());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"401,502", "403,422", "404,422", "429,503", "500,502"})
+    void synchronizationProviderFailuresHaveControlledHttpResponses(int upstream, int expected) throws Exception {
+        when(synchronization.synchronizeBatch(List.of(10L), administrator))
+                .thenThrow(new FootballDataClientException("Provider unavailable", upstream));
+        mvc.perform(mutation(HttpMethod.POST, SYNC, "admin-token", "{\"matchIds\":[10]}"))
                 .andExpect(status().is(expected)).andExpect(jsonPath("$.error").value("Provider unavailable"));
     }
 

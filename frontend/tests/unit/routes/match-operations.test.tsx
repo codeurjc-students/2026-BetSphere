@@ -1,3 +1,4 @@
+import { setMatchSyncPaused, synchronizeMatch } from "../../../app/services/match-sync-service";
 import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider, useLoaderData } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -7,6 +8,7 @@ import { requireAdmin } from "../../../app/services/auth-guards";
 import { getMatchById, getMatchesPage, updateMatchScore, updateMatchStatus } from "../../../app/services/match-service";
 import type { MatchViewDTO } from "../../../app/dtos/MatchViewDTO";
 
+vi.mock("../../../app/services/match-sync-service", () => ({ setMatchSyncPaused: vi.fn(), synchronizeMatch: vi.fn() }));
 vi.mock("../../../app/services/auth-guards", () => ({ requireAdmin: vi.fn() }));
 vi.mock("../../../app/services/match-service", () => ({ getMatchById: vi.fn(), getMatchesPage: vi.fn(), updateMatchScore: vi.fn(), updateMatchStatus: vi.fn() }));
 
@@ -163,4 +165,37 @@ it("shows the last editor and modification time in the match detail", async () =
     const modification = await screen.findByLabelText("Last modification");
     expect(modification).toHaveTextContent("ActualAdmin");
     expect(modification.querySelector("time")).toHaveAttribute("datetime", "2026-12-05T12:00:00Z");
+});
+
+it("locks manual edits while provider synchronization is enabled and exposes pause", async () => {
+    renderDetail(match({ gameStatus: "PLAYING", synchronization: { matchId: 12, provider: "FOOTBALL_DATA", paused: false, stale: false, lastSuccessfulSyncAt: "2026-12-09T12:00:00Z" } }));
+    expect(await screen.findByRole("button", { name: "Pause synchronization" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save score" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Update status" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Pause synchronization" }));
+    await waitFor(() => expect(setMatchSyncPaused).toHaveBeenCalledWith(12, true));
+});
+it("permits manual correction when paused and disables provider fetch", async () => {
+    renderDetail(match({ gameStatus: "PLAYING", synchronization: { matchId: 12, provider: "FOOTBALL_DATA", paused: true, stale: true, lastSuccessfulSyncAt: null } }));
+    expect(await screen.findByRole("button", { name: "Synchronize now" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save score" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Resume synchronization" })).toBeEnabled();
+});
+it.each(["UPDATED", "UNCHANGED", "CONFLICT", "MISSING_FROM_FEED", "WRITE_FAILED", "PAUSED", "INCOMPLETE_SCORE", "UNSUPPORTED_STATUS"] as const)("reports the actual %s synchronization outcome", async outcome => {
+    vi.mocked(synchronizeMatch).mockResolvedValue([{ matchId: 12, outcome }]);
+    const result = await clientAction(request({ intent: "sync" }));
+    expect(result.ok).toBe(["UPDATED", "UNCHANGED"].includes(outcome));
+    expect(result.message).toBeTruthy();
+});
+it("surfaces provider HTTP errors and guards synchronization actions", async () => {
+    vi.mocked(synchronizeMatch).mockRejectedValue(new Error("Provider rate limit reached."));
+    expect(await clientAction(request({ intent: "sync" }))).toEqual({ ok: false, message: "Provider rate limit reached." });
+    vi.mocked(requireAdmin).mockRejectedValue(new Response(null, { status: 403 }));
+    await expect(clientAction(request({ intent: "resume-sync" }))).rejects.toBeInstanceOf(Response);
+    expect(setMatchSyncPaused).not.toHaveBeenCalled();
+});
+it("sends an explicit resume without invoking the provider", async () => {
+    expect((await clientAction(request({ intent: "resume-sync" }))).ok).toBe(true);
+    expect(setMatchSyncPaused).toHaveBeenCalledWith(12, false);
+    expect(synchronizeMatch).not.toHaveBeenCalled();
 });

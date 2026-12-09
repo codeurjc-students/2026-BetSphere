@@ -115,7 +115,7 @@ public class MatchServiceTest {
         assertEquals(expected, matchService.searchMatches(" \t ", " ", request));
         assertEquals(expected, matchService.searchMatches(null, null, request));
         verify(matchRepository, times(2)).findAll(request);
-        verify(matchRepository, Mockito.never()).search(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any());
+        verify(matchRepository, Mockito.never()).search(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any());
     }
 
     @Test
@@ -123,22 +123,22 @@ public class MatchServiceTest {
         var request = PageRequest.of(1, 1);
         var match = new Match("Chelsea", "Arsenal", LocalDateTime.now(), 2.0, 3.0, 4.0, "FINISHED");
         var expected = new PageImpl<>(List.of(match), request, 2);
-        when(matchRepository.search("cHeLsEa", "FINISHED", null, request)).thenReturn(expected);
+        when(matchRepository.search("cHeLsEa", "FINISHED", null, null, request)).thenReturn(expected);
 
         var result = matchService.searchMatches("  cHeLsEa  ", "FINISHED", request);
 
         assertEquals(expected, result);
         assertEquals(1, result.getNumber());
         assertEquals(2, result.getTotalElements());
-        verify(matchRepository).search("cHeLsEa", "FINISHED", null, request);
+        verify(matchRepository).search("cHeLsEa", "FINISHED", null, null, request);
     }
 
     @Test
     void scheduledSearchDoesNotHideOverdueMatches() {
         var request = PageRequest.of(0, 10);
-        when(matchRepository.search(null, "SCHEDULED", null, request)).thenReturn(new PageImpl<>(List.of()));
+        when(matchRepository.search(null, "SCHEDULED", null, null, request)).thenReturn(new PageImpl<>(List.of()));
         matchService.searchMatches(null, "SCHEDULED", request);
-        verify(matchRepository).search(null, "SCHEDULED", null, request);
+        verify(matchRepository).search(null, "SCHEDULED", null, null, request);
     }
 
     @org.junit.jupiter.params.ParameterizedTest

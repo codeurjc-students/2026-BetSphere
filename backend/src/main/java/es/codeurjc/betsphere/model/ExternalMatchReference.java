@@ -1,6 +1,7 @@
 package es.codeurjc.betsphere.model;
 
 import java.util.Objects;
+import java.time.Instant;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -37,6 +38,11 @@ public class ExternalMatchReference {
     @JoinColumn(name = "match_id", nullable = false, unique = true)
     private Match match;
 
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean syncPaused;
+
+    private Instant lastSuccessfulSyncAt;
+
     protected ExternalMatchReference() {
     }
 
@@ -53,4 +59,8 @@ public class ExternalMatchReference {
     public SportsDataProvider getProvider() { return provider; }
     public Long getExternalId() { return externalId; }
     public Match getMatch() { return match; }
+    public boolean isSyncPaused() { return syncPaused; }
+    public void setSyncPaused(boolean syncPaused) { this.syncPaused = syncPaused; }
+    public Instant getLastSuccessfulSyncAt() { return lastSuccessfulSyncAt; }
+    public void setLastSuccessfulSyncAt(Instant lastSuccessfulSyncAt) { this.lastSuccessfulSyncAt = lastSuccessfulSyncAt; }
 }

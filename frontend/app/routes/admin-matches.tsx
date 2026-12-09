@@ -33,8 +33,8 @@ export default function MatchOperationsPage({ loaderData }: Route.ComponentProps
         <Link className="back-link" to="/admin">Admin Panel</Link>
         <header className="arena-hero my-3">
             <div className="eyebrow">Matchday desk</div>
-            <h1 className="page-title">Match operations</h1>
-            <p className="muted mb-0">Start events, update scores and confirm results.</p>
+            <h1 className="page-title">Scores &amp; synchronization</h1>
+            <p className="muted mb-0">Find a match to update its score or status, synchronize provider data, or pause and resume updates.</p>
         </header>
         <section className="surface-card" aria-label="Find a match">
             <Form method="get" className="row g-3 align-items-end" key={`${query}-${status}`}>
@@ -57,7 +57,7 @@ export default function MatchOperationsPage({ loaderData }: Route.ComponentProps
                 <div><time className="muted small" dateTime={match.matchDate}>{formatDateTime(match.matchDate)}</time>
                     <h3 className="h5 mt-2 mb-1">{match.homeTeam} <span className="muted">vs</span> {match.awayTeam}</h3>
                     <span className="match-status">{statusLabels[match.gameStatus as MatchStatus] ?? match.gameStatus}</span></div>
-                <div className="operations-event-result"><strong aria-label="Score">{scoreSummary(match.score)}</strong><span>Manage match →</span></div>
+                <div className="operations-event-result"><strong aria-label="Score">{scoreSummary(match.score)}</strong><span>Score, status &amp; synchronization →</span></div>
             </Link>)}</div> : <div className="empty-panel"><p>No matches found.</p><Link className="text-link" to="/admin/matches">Clear filters</Link></div>}
         <nav className="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-4" aria-label="Match pages">
             {matches.number > 0 ? <Link className="btn btn-outline-light" to={pageLink(matches.number - 1)}>Previous</Link> : <span />}
