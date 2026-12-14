@@ -19,6 +19,7 @@ public record MatchDTO(
         MatchScoreDTO score,
         Integer bestOfSets,
         LocalDateTime finishedAt,
-        ScoreRule scoreRule
+        ScoreRule scoreRule,
+        Integer season
 ) {
 }

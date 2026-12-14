@@ -47,6 +47,8 @@ public class MatchServiceTest {
 
     @Mock
     private ExternalMatchReferenceRepository externalReferences;
+    @Mock
+    private es.codeurjc.betsphere.service.TeamStatisticsService statistics;
 
     @Spy
     private Clock clock = Clock.fixed(Instant.parse("2026-12-05T12:00:00Z"), ZoneOffset.UTC);

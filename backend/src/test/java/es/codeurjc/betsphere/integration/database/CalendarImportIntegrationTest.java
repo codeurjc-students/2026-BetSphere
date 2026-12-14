@@ -61,6 +61,37 @@ class CalendarImportIntegrationTest {
     @MockitoSpyBean private MatchService matchService;
     @Autowired private es.codeurjc.betsphere.service.MatchSyncWriter syncWriter;
     @Autowired private es.codeurjc.betsphere.service.MatchSyncControlService syncControls;
+    @Autowired private es.codeurjc.betsphere.service.TeamStatisticsService statistics;
+
+    @Test
+    void reimportRecoversLegacySeasonWithoutOverwritingAManualFinalResultAndCountsItOnce() {
+        ExternalCompetitionReference mapping = mapping("Statistics recovery QA");
+        Long league = mapping.getCompetition().getId(), mappingId = mapping.getId();
+        ExternalMatchData scheduled = fixture("Statistics recovery home QA", "Statistics recovery away QA");
+        writer.write(league, mappingId, 2026, List.of(scheduled), author(1L));
+        entityManager.flush(); entityManager.clear();
+        Match match = matchReferences.findByProviderAndExternalId(FOOTBALL_DATA, scheduled.externalId()).orElseThrow().getMatch();
+        Long id = match.getId(), teamId = match.getHomeTeamRef().getId();
+        match.setSeason(null);
+        matchService.updateStatus(id, "PLAYING", author(2L));
+        matchService.updateScore(id, es.codeurjc.betsphere.model.MatchScore.totals(3, 2), null, author(2L));
+        matchService.updateStatus(id, "FINISHED", author(2L));
+        LocalDateTime modification = match.getLastModifiedAt();
+        entityManager.flush(); entityManager.clear();
+        ExternalMatchData finished = new ExternalMatchData(scheduled.externalId(), "PD", 2026, scheduled.kickoff(),
+                ExternalMatchStatus.FINISHED, scheduled.homeTeam(), scheduled.awayTeam(), 2, 1);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThat(writer.write(league, mappingId, 2026, List.of(finished), author(3L)).pending().getFirst().reason())
+                    .isEqualTo(CalendarImportIssueReason.PROTECTED_MATCH);
+            entityManager.flush(); entityManager.clear();
+            Match saved = matches.findById(id).orElseThrow();
+            assertThat(saved.getSeason()).isEqualTo(2026);
+            assertThat(saved.getLastModifiedAt()).isEqualTo(modification);
+            assertThat(saved.getLastModifiedById()).isEqualTo(2L);
+            assertThat(statistics.find(teamId, league, 2026).goalsFor()).isEqualTo(3);
+            assertThat(statistics.find(teamId, league, 2026).totalMatches()).isEqualTo(1);
+        }
+    }
 
     @Test
     void persistedPauseProtectsManualScoreAfterReloadAndExplicitResumeEnablesUpdates() {
@@ -121,6 +152,8 @@ class CalendarImportIntegrationTest {
         assertThat(stored.getScore()).isEqualTo(es.codeurjc.betsphere.model.MatchScore.totals(2, 1));
         assertThat(stored.getLastModifiedById()).isEqualTo(2L);
         assertThat(stored.getFinishedAt()).isNotNull();
+        assertThat(statistics.find(stored.getHomeTeamRef().getId(), stored.getCompetition().getId(), 2026).goalsFor()).isEqualTo(2);
+        assertThat(statistics.find(stored.getAwayTeamRef().getId(), stored.getCompetition().getId(), 2026).losses()).isEqualTo(1);
         assertThat(matches.count()).isEqualTo(count);
         assertThat(matchReferences.findByMatchId(matchId).orElseThrow().getId()).isEqualTo(referenceId);
         assertThat(matchReferences.findByMatchId(matchId).orElseThrow().getLastSuccessfulSyncAt()).isNotNull();

@@ -21,7 +21,7 @@ class TeamServiceTest {
     void rejectsAnUnknownTeam() {
         var teams = mock(TeamRepository.class);
         when(teams.findById(99L)).thenReturn(Optional.empty());
-        TeamService service = new TeamService(teams, mock(MatchRepository.class), mock(ExternalTeamReferenceRepository.class));
+        TeamService service = new TeamService(teams, mock(MatchRepository.class), mock(ExternalTeamReferenceRepository.class), mock(es.codeurjc.betsphere.repository.TeamStatisticsRepository.class));
 
         assertThatThrownBy(() -> service.findById(99L))
                 .isInstanceOf(NoSuchElementException.class)
@@ -36,7 +36,7 @@ class TeamServiceTest {
         when(teams.findById(12L)).thenReturn(Optional.of(team));
         when(matches.existsByHomeTeamRef_IdOrAwayTeamRef_Id(12L, 12L)).thenReturn(true);
 
-        assertThatThrownBy(() -> new TeamService(teams, matches, mock(ExternalTeamReferenceRepository.class)).delete(12L))
+        assertThatThrownBy(() -> new TeamService(teams, matches, mock(ExternalTeamReferenceRepository.class), mock(es.codeurjc.betsphere.repository.TeamStatisticsRepository.class)).delete(12L))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Cannot delete a team that participates in matches.");
         Mockito.verify(teams, Mockito.never()).delete(team);

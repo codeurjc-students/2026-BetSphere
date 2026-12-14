@@ -36,3 +36,15 @@ it("requests the selected page of users", async () => {
   await expect(getUsersPage(1, 5)).resolves.toEqual(page);
   expect(fetchMock).toHaveBeenCalledWith("/api/v1/users/?page=1&size=5", expect.anything());
 });
+
+it("keeps the statistics scope in the return URL when administrator sign-in is required", async () => {
+  useAuthStore.getState().clearSession();
+  const scopedRequest = new Request("http://localhost/admin/statistics?competitionId=3&season=2026");
+  try {
+    await requireAdmin({ request: scopedRequest });
+    throw new Error("Expected a sign-in redirect");
+  } catch (response) {
+    expect(response).toBeInstanceOf(Response);
+    expect((response as Response).headers.get("Location")).toBe("/login?returnTo=%2Fadmin%2Fstatistics%3FcompetitionId%3D3%26season%3D2026");
+  }
+});

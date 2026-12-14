@@ -19,12 +19,14 @@ public class TeamService {
     private final TeamRepository teamRepository;
     private final MatchRepository matchRepository;
     private final ExternalTeamReferenceRepository externalReferences;
+    private final es.codeurjc.betsphere.repository.TeamStatisticsRepository statistics;
 
     public TeamService(TeamRepository teamRepository, MatchRepository matchRepository,
-            ExternalTeamReferenceRepository externalReferences) {
+            ExternalTeamReferenceRepository externalReferences, es.codeurjc.betsphere.repository.TeamStatisticsRepository statistics) {
         this.teamRepository = teamRepository;
         this.matchRepository = matchRepository;
         this.externalReferences = externalReferences;
+        this.statistics = statistics;
     }
 
     public Page<Team> findAll(Pageable pageable) {
@@ -64,6 +66,7 @@ public class TeamService {
         }
 
         externalReferences.deleteByTeamId(id);
+        statistics.deleteByTeamId(id);
 
         // Competition owns the join table. Remove every association in this
         // transaction before deleting the team to keep the operation atomic.

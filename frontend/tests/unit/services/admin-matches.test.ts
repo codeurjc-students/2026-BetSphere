@@ -13,7 +13,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getTeam).mockImplementation(async (id) => ({
     id, name: id === 1 ? "Home" : "Away", country: "Spain", logoUrl: null,
-    wins: 0, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0, totalMatches: 0,
   } satisfies TeamDTO));
 });
 

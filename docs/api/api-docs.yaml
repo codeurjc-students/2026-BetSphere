@@ -23,6 +23,82 @@ tags:
   -
     name: "Images"
 paths:
+  "/api/v1/teams/{id}/statistics":
+    get:
+      tags: ["Teams"]
+      summary: "Read saved team statistics for one competition and season"
+      operationId: "teamStatistics"
+      security: []
+      description: "Indexed persisted football totals, based on completed matches saved in BetSphere. No provider request or match-history aggregation is performed. hasResults distinguishes an empty sample from a measured zero. Unsupported sports return supported=false and null metrics."
+      parameters:
+        - {name: "id", in: "path", required: true, schema: {type: "integer", format: "int64"}}
+        - {name: "competitionId", in: "query", required: true, schema: {type: "integer", format: "int64"}}
+        - {name: "season", in: "query", required: true, description: "Starting year: 2026 represents 2026/27.", schema: {type: "integer", minimum: 1000, maximum: 9999}}
+      responses:
+        "200":
+          description: "Saved summary, an empty sample, or unsupported sport."
+          content:
+            "application/json":
+              schema: {$ref: "#/components/schemas/TeamStatisticsDTO"}
+        "400": {description: "Missing or invalid parameter, or unrelated team and competition."}
+        "404": {description: "Team or competition not found."}
+  "/api/v1/teams/{id}/statistics/scopes":
+    get:
+      tags: ["Teams"]
+      summary: "List available competition and season combinations"
+      operationId: "teamStatisticsScopes"
+      security: []
+      parameters:
+        - {name: "id", in: "path", required: true, schema: {type: "integer", format: "int64"}}
+      responses:
+        "200":
+          description: "Scopes ordered by competition ID, then season descending."
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items: {$ref: "#/components/schemas/TeamStatisticsScopeDTO"}
+        "404": {description: "Team not found."}
+  "/api/v1/admin/statistics/backfill":
+    post:
+      tags: ["Teams"]
+      summary: "Backfill a bounded batch for one competition and saved season"
+      operationId: "teamStatisticsBackfill"
+      security: [{bearerAuth: []}]
+      description: "Requires ROLE_ADMIN and the existing CSRF cookie/header. Football only. Reconciles locally saved contributions in the selected competition and season; matches without a season are excluded. Never assigns seasons or queries the provider. Continue with nextAfterId while hasMore is true. Each batch commits independently; retries do not duplicate results. This does not reset or repair externally edited totals."
+      parameters:
+        - {name: "competitionId", in: "query", required: true, schema: {type: "integer", format: "int64"}}
+        - {name: "season", in: "query", required: true, schema: {type: "integer", minimum: 1000, maximum: 9999}}
+        - {name: "afterId", in: "query", schema: {type: "integer", format: "int64", minimum: 0, default: 0}}
+        - {name: "limit", in: "query", schema: {type: "integer", minimum: 1, maximum: 100, default: 100}}
+      responses:
+        "200":
+          description: "Processed match count, cursor and whether another batch is needed. Processed matches include fixtures that do not yet contribute a final result."
+          content:
+            "application/json":
+              schema: {$ref: "#/components/schemas/StatisticsBackfillDTO"}
+        "400": {description: "Missing or invalid scope, unsupported sport, or invalid batch bounds."}
+        "404": {description: "Competition not found."}
+        "401": {description: "Authentication required."}
+        "403": {description: "Administrator role or valid CSRF token required."}
+  "/api/v1/admin/statistics/seasons":
+    get:
+      tags: ["Teams"]
+      summary: "List locally saved seasons for a football competition"
+      operationId: "statisticsBackfillSeasons"
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: "competitionId", in: "query", required: true, schema: {type: "integer", format: "int64"}}
+      responses:
+        "200":
+          description: "Distinct starting years in descending order; excludes unknown seasons."
+          content:
+            "application/json":
+              schema: {type: "array", items: {type: "integer"}}
+        "400": {description: "Invalid competition parameter or unsupported sport."}
+        "404": {description: "Competition not found."}
+        "401": {description: "Authentication required."}
+        "403": {description: "Administrator role required."}
   "/api/v1/auth/login":
     post:
       tags:
@@ -1855,27 +1931,39 @@ components:
         logoUrl:
           type: "string"
           nullable: true
-        wins:
-          type: "integer"
-          format: "int32"
-        draws:
-          type: "integer"
-          format: "int32"
-        losses:
-          type: "integer"
-          format: "int32"
-        goalsFor:
-          type: "integer"
-          format: "int32"
-        goalsAgainst:
-          type: "integer"
-          format: "int32"
-        totalMatches:
-          type: "integer"
-          format: "int32"
+    TeamStatisticsDTO:
+      type: "object"
+      properties:
+        teamId: {type: "integer", format: "int64"}
+        competitionId: {type: "integer", format: "int64"}
+        season: {type: "integer", minimum: 1000, maximum: 9999}
+        supported: {type: "boolean"}
+        hasResults: {type: "boolean"}
+        totalMatches: {type: "integer", format: "int64", nullable: true}
+        wins: {type: "integer", format: "int64", nullable: true}
+        draws: {type: "integer", format: "int64", nullable: true}
+        losses: {type: "integer", format: "int64", nullable: true}
+        goalsFor: {type: "integer", format: "int64", nullable: true}
+        goalsAgainst: {type: "integer", format: "int64", nullable: true}
+        goalDifference: {type: "integer", format: "int64", nullable: true}
+        goalsForPerMatch: {type: "number", format: "double", nullable: true}
+        goalsAgainstPerMatch: {type: "number", format: "double", nullable: true}
+    TeamStatisticsScopeDTO:
+      type: "object"
+      properties:
+        competitionId: {type: "integer", format: "int64"}
+        competitionName: {type: "string"}
+        season: {type: "integer"}
+    StatisticsBackfillDTO:
+      type: "object"
+      properties:
+        processed: {type: "integer"}
+        nextAfterId: {type: "integer", format: "int64"}
+        hasMore: {type: "boolean", description: "Continue with nextAfterId when true; a final empty batch may be required."}
     MatchDTO:
       type: "object"
       properties:
+        season: {type: "integer", nullable: true, minimum: 1000, maximum: 9999, description: "Explicit starting year; omitted on updates preserves the existing season within the same competition. Imported seasons come from verified provider metadata."}
         id:
           type: "integer"
           format: "int64"
@@ -1923,6 +2011,7 @@ components:
     MatchDetailDTO:
       type: "object"
       properties:
+        season: {type: "integer", nullable: true, minimum: 1000, maximum: 9999}
         id:
           type: "integer"
           format: "int64"

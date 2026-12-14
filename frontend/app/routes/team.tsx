@@ -3,15 +3,31 @@ import type { Route } from "./+types/team";
 import { getTeam } from "../services/team-service";
 import { getCompetitions } from "../services/competition-service";
 import FixtureSchedule from "../components/FixtureSchedule";
+import TeamSeasonStatistics from "../components/TeamSeasonStatistics";
+import { getStatisticsScopes, getTeamStatistics } from "../services/team-statistics-service";
+import { selectedStatisticsScope } from "../services/statistics-display";
 
-export async function clientLoader({ params }: Route.ClientLoaderArgs) {
+export async function clientLoader({ params, request }: Route.ClientLoaderArgs) {
   const id = Number(params.id);
   if (!Number.isInteger(id) || id <= 0) throw new Response("Invalid team id", { status: 400 });
-  const [team, competitions] = await Promise.all([getTeam(id), getCompetitions()]);
+  const [team, competitions] = await Promise.all([getTeam(id, request.signal), getCompetitions(request.signal)]);
   const competition = competitions.find((row) => row.teams.some((entry) => entry.id === id));
   const matches = competitions.flatMap((row) => row.matches)
     .filter((match) => match.homeTeamId === id || match.awayTeamId === id);
-  return { team, competition, matches };
+  const filters = new URL(request.url).searchParams;
+  const statistics = { scopes: [] as Awaited<ReturnType<typeof getStatisticsScopes>>, competitionId: undefined as number | undefined,
+    season: undefined as number | undefined, data: null as Awaited<ReturnType<typeof getTeamStatistics>> | null, failed: false };
+  try {
+    statistics.scopes = await getStatisticsScopes(id, request.signal);
+    Object.assign(statistics, selectedStatisticsScope(statistics.scopes, filters));
+    if (statistics.competitionId !== undefined && statistics.season !== undefined) {
+      statistics.data = await getTeamStatistics(id, statistics.competitionId, statistics.season, request.signal);
+    }
+  } catch (error) {
+    if (request.signal.aborted) throw error;
+    statistics.failed = true;
+  }
+  return { team, competition, matches, statistics };
 }
 
 export default function TeamPage({ loaderData: data }: Route.ComponentProps) {
@@ -29,32 +45,7 @@ export default function TeamPage({ loaderData: data }: Route.ComponentProps) {
           </div>
         </div>
       </div>
-      <div className="section-heading">
-        <h2 className="section-title">Season performance</h2>
-      </div>
-      <section className="season-dashboard">
-        <div className="season-summary">
-          <strong>{team.totalMatches}</strong>
-          <span>Matches played</span>
-          <meter min={0} max={Math.max(team.totalMatches, 1)} value={team.wins} aria-label="Wins this season" />
-        </div>
-        <div className="season-stats">
-        {[
-          ["Wins", team.wins],
-          ["Draws", team.draws],
-          ["Losses", team.losses],
-          ["Goals for", team.goalsFor],
-          ["Goals against", team.goalsAgainst],
-        ].map(([label, value]) => (
-          <div className="season-stat" key={label}>
-            <div className="stat-card">
-              <strong>{value}</strong>
-              <span>{label}</span>
-            </div>
-          </div>
-        ))}
-        </div>
-      </section>
+      <TeamSeasonStatistics statistics={data.statistics} />
       <section className="mt-5" aria-labelledby="team-calendar-title">
         <div className="section-heading"><h2 className="section-title" id="team-calendar-title">Team calendar</h2></div>
         <p className="muted">Saved fixtures across this team’s competitions. Choose a day or open All dates to browse upcoming matches and results.</p>

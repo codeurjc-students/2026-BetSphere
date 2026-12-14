@@ -38,6 +38,10 @@ public class Match {
     @JoinColumn(name = "competition_id")
     private Competition competition;
     private LocalDateTime matchDate;
+    private Integer season;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    private MatchStatisticsContribution statisticsContribution;
 
     // Match odds
     private Double homeOdds;
@@ -95,6 +99,13 @@ public class Match {
 
     public LocalDateTime getMatchDate() { return matchDate; }
     public void setMatchDate(LocalDateTime matchDate) { this.matchDate = matchDate; }
+    public Integer getSeason() { return season; }
+    public void setSeason(Integer season) {
+        if (season != null) TeamStatistics.validateSeason(season);
+        this.season = season;
+    }
+    public MatchStatisticsContribution getStatisticsContribution() { return statisticsContribution; }
+    public void setStatisticsContribution(MatchStatisticsContribution contribution) { this.statisticsContribution = contribution; }
 
     public Double getHomeOdds() { return homeOdds; }
     public void setHomeOdds(Double homeOdds) { this.homeOdds = homeOdds; }

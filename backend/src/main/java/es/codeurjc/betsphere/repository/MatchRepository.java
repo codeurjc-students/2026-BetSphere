@@ -15,6 +15,14 @@ import org.springframework.data.jpa.repository.Lock;
 import jakarta.persistence.LockModeType;
 
 public interface MatchRepository extends JpaRepository<Match, Long> {
+    @Query("select m.id from Match m where m.competition.id = :competitionId and m.season = :season "
+            + "and m.id > :afterId order by m.id")
+    List<Long> findStatisticsBackfillIds(@Param("competitionId") Long competitionId,
+            @Param("season") int season, @Param("afterId") long afterId, Pageable pageable);
+
+    @Query("select distinct m.season from Match m where m.competition.id = :competitionId "
+            + "and m.season is not null order by m.season desc")
+    List<Integer> findSavedSeasons(@Param("competitionId") Long competitionId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from Match m where m.competition.id = :competitionId order by m.id")

@@ -53,7 +53,7 @@ export async function performAdminAction(request: Request): Promise<AdminActionR
       const homeTeamId = Number(value("homeTeamId"));
       const awayTeamId = Number(value("awayTeamId"));
       const [homeTeam, awayTeam] = await Promise.all([getTeam(homeTeamId), getTeam(awayTeamId)]);
-      const payload = { homeTeam: homeTeam.name, awayTeam: awayTeam.name, matchDate: value("matchDate"), homeOdds: value("homeOdds") ? Number(value("homeOdds")) : null, drawOdds: value("drawOdds") ? Number(value("drawOdds")) : null, awayOdds: value("awayOdds") ? Number(value("awayOdds")) : null, gameStatus: value("gameStatus"), homeTeamId, awayTeamId, competitionId: Number(value("competitionId")), ...(value("bestOfSets") ? { bestOfSets: Number(value("bestOfSets")) } : {}) };
+      const payload = { homeTeam: homeTeam.name, awayTeam: awayTeam.name, matchDate: value("matchDate"), homeOdds: value("homeOdds") ? Number(value("homeOdds")) : null, drawOdds: value("drawOdds") ? Number(value("drawOdds")) : null, awayOdds: value("awayOdds") ? Number(value("awayOdds")) : null, gameStatus: value("gameStatus"), homeTeamId, awayTeamId, competitionId: Number(value("competitionId")), ...(value("bestOfSets") ? { bestOfSets: Number(value("bestOfSets")) } : {}), ...(value("season") ? { season: Number(value("season")) } : {}) };
       if (intent === "edit") await updateMatch(id, payload); else await addMatch(payload);
     } else {
       throw new Error("Users cannot be created or edited from this panel.");

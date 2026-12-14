@@ -30,7 +30,6 @@ class ExternalTeamReferenceIntegrationTest {
     @Test
     void providerIdentityKeepsTheSameLocalTeamAndItsCuratedDataAfterRename() {
         var team = teams.save(new Team("Imported identity QA", "Spain", "/images/curated.png"));
-        team.setWins(7);
         var reference = references.saveAndFlush(new ExternalTeamReference(FOOTBALL_DATA, "81", team));
         var teamId = team.getId();
         var referenceId = reference.getId();
@@ -45,7 +44,7 @@ class ExternalTeamReferenceIntegrationTest {
         assertThat(loaded.getTeam().getName()).isEqualTo("Renamed local identity QA");
         assertThat(loaded.getTeam().getCountry()).isEqualTo("Spain");
         assertThat(loaded.getTeam().getLogoUrl()).isEqualTo("/images/curated.png");
-        assertThat(loaded.getTeam().getWins()).isEqualTo(7);
+        assertThat(loaded.getTeam().getStatistics()).isEmpty();
         assertThat(references.findByProviderAndTeamId(FOOTBALL_DATA, teamId))
                 .get().extracting(ExternalTeamReference::getExternalId).isEqualTo("81");
     }

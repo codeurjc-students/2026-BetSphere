@@ -18,13 +18,15 @@ it("updates the public score and freshness without reloading the page", async ()
         finishedAt: null, lastModifiedBy: null, lastModifiedAt: null, score: { homeTotal: 0, awayTotal: 0, sets: [] },
         synchronization: { matchId: 7, provider: "FOOTBALL_DATA", paused: false, stale: true, lastSuccessfulSyncAt: null } };
     vi.mocked(getMatchById).mockResolvedValue({ ...match, gameStatus: "FINISHED", score: { homeTotal: 2, awayTotal: 1, sets: [] }, synchronization: { ...match.synchronization!, stale: false, lastSuccessfulSyncAt: "2026-12-09T12:30:00Z" } });
-    render(<MemoryRouter><MatchPage loaderData={{ match, user: null }} /></MemoryRouter>);
+    const router = createMemoryRouter([{ path: "/match/7", element: <MatchPage loaderData={{ match, user: null, comparison: { matchId: 7, data: null, failed: false } }} /> }], { initialEntries: ["/match/7"] });
+    const { unmount } = render(<RouterProvider router={router} />);
     expect(screen.getByLabelText("Score 0 – 0")).toBeInTheDocument();
     await tick();
     expect(screen.getByLabelText("Score 2 – 1")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Data up to date");
     await tick();
     expect(getMatchById).toHaveBeenCalledTimes(1);
+    unmount(); router.dispose();
 });
 
 it("keeps list search, filters and expanded rows through score refreshes", async () => {

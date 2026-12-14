@@ -45,7 +45,7 @@ El navegador ejecuta una SPA de React que consume una API REST de Spring Boot. M
 
 ### Modelo del dominio
 
-El diagrama recoge las cinco entidades JPA del catálogo y las cuentas. Las entidades de vinculación con proveedores se describen a continuación. Los extremos indican cuántas instancias pueden participar en cada relación. Las referencias JPA aparecen como asociaciones y los demás campos como atributos.
+El diagrama recoge las entidades principales del catálogo, las estadísticas y las cuentas. Las entidades de vinculación con proveedores se describen a continuación. Los extremos indican cuántas instancias pueden participar en cada relación. Las referencias JPA aparecen como asociaciones y los demás campos como atributos.
 
 ```mermaid
 classDiagram
@@ -66,18 +66,23 @@ class Team {
     -String name
     -String country
     -String logoUrl
-    -int totalMatches
-    -int wins
-    -int draws
-    -int losses
-    -int goalsFor
-    -int goalsAgainst
+}
+class TeamStatistics {
+    -Long id
+    -int season
+    -long totalMatches
+    -long wins
+    -long draws
+    -long losses
+    -long goalsFor
+    -long goalsAgainst
 }
 class Match {
     -Long id
     -String homeTeam
     -String awayTeam
     -LocalDateTime matchDate
+    -Integer season
     -Double homeOdds
     -Double drawOdds
     -Double awayOdds
@@ -99,9 +104,44 @@ Competition "0..*" -- "0..*" Team : equipos inscritos
 Competition "0..1" -- "0..*" Match : competición
 Match "0..*" --> "0..1" Team : local
 Match "0..*" --> "0..1" Team : visitante
+Team "1" -- "0..*" TeamStatistics : estadísticas
+Competition "1" -- "0..*" TeamStatistics : competición
 ```
 
 Cada competición requiere un deporte. Las inscripciones de equipos se guardan en una tabla de unión. Un partido puede conservar los nombres de los participantes aunque las referencias a equipos sean nulas. Las asociaciones local y visitante corresponden a `homeTeamRef` y `awayTeamRef`, respectivamente. Los roles de usuario se guardan como una colección de cadenas y la contraseña se almacena codificada. Los campos de imagen guardan URLs y los binarios se guardan en MinIO. El historial de partidos visitados se guarda en el navegador y carece de entidad JPA.
+
+#### Estadísticas por competición y temporada (P4-05)
+
+`TeamStatistics` almacena un resumen por equipo, competición y año inicial de temporada: `2026` representa `2026/27`. Sus relaciones con `Team` y `Competition` son `ManyToOne`; `Team.statistics` es una colección `OneToMany` diferida. La restricción única `(team_id, competition_id, season)` impide duplicar un ámbito y permite consultarlo directamente por índice. No se carga esa colección ni se recorren los partidos para mostrar un resumen. Los contadores se han retirado de la entidad `Team` y de `TeamDTO`; el cliente consulta el recurso específico.
+
+| Capa | Responsabilidad |
+| --- | --- |
+| `TeamStatistics`, `TeamStatisticsScope` y `TeamStatisticsChange` | Resumen persistido, identidad de ámbito y diferencias de resultados. El piloto contabiliza fútbol; otros deportes devuelven disponibilidad falsa y métricas nulas. |
+| `TeamStatisticsRepository` | Consultas por ámbito y escritura atómica en MySQL. Un `INSERT ... ON DUPLICATE KEY UPDATE` crea el ámbito si falta y un `UPDATE` aplica las diferencias sin perder escrituras simultáneas. Las condiciones del `UPDATE` impiden totales negativos. |
+| `TeamStatisticsService` | Lectura, opciones disponibles, contabilización y backfill acotado. Ordena los ámbitos afectados antes de escribir para mantener un orden de bloqueo consistente. Refresca los resúmenes gestionados tras las escrituras nativas. |
+| `TeamStatisticsRestController` y DTO | Consultas públicas filtradas y backfill exclusivo de administrador con la regla de CSRF existente. No hay un CRUD público de contadores ni serialización de entidades. |
+
+`Match.season` conserva la temporada independientemente de la fecha de inicio. El importador guarda el año recibido y verifica la identidad externa, competición y participantes antes de recuperar una temporada antigua. No cambia una temporada conocida por otra distinta. Incluso cuando un marcador corregido manualmente queda protegido frente al proveedor, puede recuperarse su temporada y contabilizarse el resultado local conservado. La sincronización también valida la temporada y la incorpora por el servicio de partidos. Las ediciones manuales conservan la temporada al omitirla dentro de la misma competición; pueden asignarla o corregirla en partidos manuales, mientras que los importados la reciben del proveedor. Cambiar de competición un partido manual sin marcador requiere indicar la temporada nueva o deja el dato sin resolver.
+
+Solo contribuyen partidos de fútbol finalizados, con equipos vinculados, temporada conocida y resultado completo válido. Un 0–0 sí cuenta. Cada partido guarda en `statisticsContribution` el resultado y ámbito que ya se aplicaron. `MatchService` coordina resultado y resumen en una sola transacción: una corrección calcula la diferencia, una repetición no vuelve a sumar y un borrado retira la aportación. Las operaciones de importación, sincronización y limpieza de conexión reutilizan ese recorrido. Los partidos existentes se bloquean al modificarlos; las filas de estadísticas se actualizan atómicamente sin bloquear `Team`, evitando el conflicto de conversión de bloqueos producido por las claves foráneas al insertar partidos concurrentes. Si una transacción falla, se revierten resultado, aportación y totales juntos.
+
+La ficha de equipo ofrece Competition y Season independientes del recorrido de navegación. La competición inicial es la primera disponible por ID y se selecciona su temporada más reciente. Al cambiar de competición se selecciona la temporada más reciente disponible para ella. Los filtros se envían mediante un `Form` GET de React Router y quedan en `competitionId` y `season` en la URL; el `clientLoader` selecciona el ámbito y consulta el resumen con `request.signal`. El historial, la recarga y los enlaces compartidos conservan la selección. `useNavigation` presenta la carga y `useRevalidator` permite reintentar sin mantener copias locales de filtros o respuestas. La ficha de partido compara ambos equipos en la competición y temporada del encuentro; su loader carga la comparación y `useFetcher` permite reintentar o refrescarla tras un cambio del marcador en directo sin sustituir el marcador si falla. La métrica visible es estado local de presentación. `hasResults=false` distingue una muestra vacía de un resultado con cero goles; las medias de una muestra vacía son nulas. Las vistas indican que los totales proceden de partidos guardados y que la cobertura puede ser parcial. No hay llamadas al proveedor al consultar estas pantallas ni estadísticas detalladas inventadas de posesión, tiros o córners.
+
+##### Recuperación de datos anteriores
+
+No se ejecuta una migración de resultados ni una consulta al proveedor al arrancar. La configuración actual de Hibernate añade la tabla y los campos nuevos. Al retirar los antiguos contadores de `Team`, `ddl-auto=update` no elimina sus columnas físicas: quedan sin usar, conservando sus valores hasta una futura migración revisada. Esos totales generales no se reparten entre competiciones ni temporadas porque no contienen ese desglose.
+
+1. Reimportar los calendarios de cada competición y temporada para recuperar los años mediante sus identidades verificadas, incluidos los encuentros ya finalizados. Las correcciones locales protegidas se mantienen.
+2. Asignar explícitamente la temporada de los partidos manuales mediante el campo Season starting year del catálogo o `MatchDTO.season`. No se deduce de su fecha.
+3. En Administration → Statistics backfill (`/admin/statistics`), elegir competición y temporada guardada y pulsar Backfill statistics. Los filtros se mantienen en la URL y los datos de operación pertenecen a `useFetcher`, sin estados o efectos locales. El botón procesa automáticamente lotes de hasta cien partidos mediante `POST /api/v1/admin/statistics/backfill?competitionId=…&season=2026&afterId=0&limit=100`, con autenticación y CSRF, continuando con `nextAfterId` mientras `hasMore=true`. Cada lote se aplica en una transacción y puede repetirse sin duplicar aportaciones. Si falla, el informe conserva el cursor del último lote completado y Retry backfill continúa desde ahí. Si se perdió una respuesta después del commit, repetir ese lote sigue siendo seguro.
+4. Los años del desplegable proceden de `GET /api/v1/admin/statistics/seasons?competitionId=…`: consulta años distintos en los partidos locales, incluso cuando aún no existen resúmenes. Se excluyen los partidos sin temporada; el botón no asigna años ni consulta al proveedor. La búsqueda de IDs filtra competición y temporada en MySQL y el servicio vuelve a comprobar ambos datos después de bloquear cada partido, por si cambiaron mientras tanto. El número procesado incluye partidos revisados que no aportan todavía un resultado final.
+5. Contrastar los resúmenes con los resultados disponibles. El backfill procesa resultados guardados; no descarga datos ausentes ni reconstruye contadores alterados externamente. No se debe editar la tabla de resúmenes de forma independiente de las aportaciones de partidos.
+
+La importación y el botón no ejecutan dos cálculos diferentes: al importar, `CalendarImportWriter` establece `Match.season` para partidos nuevos o recupera el año verificado de un partido existente y llama a `MatchService`; este termina en `TeamStatisticsService.synchronize`. El backfill llama a ese mismo método sobre los partidos locales seleccionados por su ámbito. `synchronize` compara la aportación guardada con la aportación actual: si son iguales no suma; si cambian, retira la anterior y aplica la nueva. Por eso importar, pulsar el botón o repetir cualquiera de esas operaciones no duplica un resultado.
+
+El alcance acordado sigue siendo fútbol. `ScoreRule` ya diferencia fútbol, baloncesto y tenis en los marcadores, pero `MatchStatisticsContribution.from` solo admite fútbol y el backfill rechaza otras competiciones. Sus estadísticas no se guardan ni se presentan como ceros. Para ampliar el modelo se usarán contadores comunes de anotación y una unidad indicada por el backend: goles, puntos o sets ganados. En tenis habrá que contar `homeSetsWon`/`awaySetsWon`, no sumar juegos ni usar `homeTotal`. Esa ampliación y el cambio de contrato de las métricas quedan pendientes; los campos actuales siguen siendo `goalsFor` y `goalsAgainst`.
+
+API pública: `GET /api/v1/teams/{id}/statistics?competitionId=…&season=2026` y `GET /api/v1/teams/{id}/statistics/scopes`. El primer recurso devuelve 400 para parámetros inválidos o una competición ajena y 404 para recursos inexistentes. Los contratos YAML y HTML están en `docs/api/`.
 
 #### Vínculos con proveedores externos (P4-03, en desarrollo)
 

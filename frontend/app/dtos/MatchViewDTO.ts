@@ -4,6 +4,7 @@ import type { TeamDTO } from "./TeamDTO";
 import type { MatchScoreDTO, ScoreRule } from "./MatchScoreDTO";
 
 export interface MatchViewDTO {
+    season?: number | null;
     synchronization?: MatchSyncDTO | null;
     id: number;
     homeTeam: TeamDTO | null;

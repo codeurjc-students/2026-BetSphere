@@ -99,7 +99,7 @@ public class CompetitionMappingResetService {
         currentMatches.stream().sorted(Comparator.comparing(Match::getId)).forEach(match -> append(snapshot,
                 match.getId(), match.getHomeTeamRef() == null ? null : match.getHomeTeamRef().getId(),
                 match.getAwayTeamRef() == null ? null : match.getAwayTeamRef().getId(), match.getMatchDate(),
-                match.getGameStatus(), match.getScore(), match.getHomeOdds(), match.getDrawOdds(), match.getAwayOdds(),
+                match.getGameStatus(), match.getScore(), match.getSeason(), match.getHomeOdds(), match.getDrawOdds(), match.getAwayOdds(),
                 match.getLastModifiedAt(), match.getLastModifiedById()));
         competition.getTeams().stream().sorted(Comparator.comparing(Team::getId))
                 .forEach(team -> append(snapshot, team.getId(), team.getName()));

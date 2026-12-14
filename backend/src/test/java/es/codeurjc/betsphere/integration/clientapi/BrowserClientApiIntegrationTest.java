@@ -234,11 +234,11 @@ class BrowserClientApiIntegrationTest extends BrowserTestSupport {
                 const [id, done] = arguments;
                 import('/app/services/team-service.ts')
                     .then(({ getTeam }) => getTeam(id))
-                    .then(team => done([team.name, team.country, team.totalMatches]))
+                    .then(team => done([team.name, team.country]))
                     .catch(error => done({ error: error.message }));
                 """, team.getId());
 
-        assertThat(result).isEqualTo(List.of("Real Madrid", "Spain", (long) team.getTotalMatches()));
+        assertThat(result).isEqualTo(List.of("Real Madrid", "Spain"));
     }
 
     @Test
