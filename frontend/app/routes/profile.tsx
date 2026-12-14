@@ -1,12 +1,21 @@
 import { useEffect } from "react";
-import { Link, useFetcher } from "react-router";
+import { Link, useFetcher, useRevalidator } from "react-router";
 import type { Route } from "./+types/profile";
 import { requireUser } from "../services/auth-guards";
 import { apiFetch } from "../services/api-client";
 import { useAuthStore } from "../stores/auth-store";
+import { formatBalance, getWalletBalance } from "../services/wallet-service";
 
-export function clientLoader(args: Route.ClientLoaderArgs) {
-  return requireUser(args);
+export async function clientLoader(args: Route.ClientLoaderArgs) {
+  const user = await requireUser(args);
+  try {
+    const { balance } = await getWalletBalance(args.request.signal);
+    return { user: { ...user, virtualBalance: balance }, balance };
+  } catch (error) {
+    if (args.request.signal.aborted) throw error;
+    await requireUser(args);
+    return { user, balance: null };
+  }
 }
 
 export async function clientAction(args: Route.ClientActionArgs) {
@@ -24,15 +33,9 @@ export async function clientAction(args: Route.ClientActionArgs) {
   }
 }
 
-function formatBalance(value: number) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "EUR",
-  }).format(value);
-}
-
-export default function ProfilePage({ loaderData: user }: Route.ComponentProps) {
+export default function ProfilePage({ loaderData: { user, balance } }: Route.ComponentProps) {
   const fetcher = useFetcher<typeof clientAction>();
+  const revalidator = useRevalidator();
   const setCurrentUser = useAuthStore((state) => state.setUser);
   useEffect(() => {
     if (fetcher.data && "avatarUrl" in fetcher.data) setCurrentUser({ ...user, avatarUrl: fetcher.data.avatarUrl });
@@ -70,7 +73,11 @@ export default function ProfilePage({ loaderData: user }: Route.ComponentProps) 
       <div className="account-grid">
         <section className="balance-panel">
           <h2>Virtual balance</h2>
-          <strong>{formatBalance(user.virtualBalance)}</strong>
+          {balance === null ? <>
+            <p role="alert">Could not load your balance.</p>
+            <button type="button" className="btn btn-outline-light" disabled={revalidator.state !== "idle"}
+              onClick={() => void revalidator.revalidate()}>Retry balance</button>
+          </> : <strong>{formatBalance(balance)}</strong>}
           <Link to="/history" className="btn btn-brand">View my history</Link>
         </section>
         <section className="account-details">

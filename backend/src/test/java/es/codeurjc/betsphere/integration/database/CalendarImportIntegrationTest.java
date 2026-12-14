@@ -88,8 +88,8 @@ class CalendarImportIntegrationTest {
             assertThat(saved.getSeason()).isEqualTo(2026);
             assertThat(saved.getLastModifiedAt()).isEqualTo(modification);
             assertThat(saved.getLastModifiedById()).isEqualTo(2L);
-            assertThat(statistics.find(teamId, league, 2026).goalsFor()).isEqualTo(3);
-            assertThat(statistics.find(teamId, league, 2026).totalMatches()).isEqualTo(1);
+            assertThat(statistics.find(teamId, league, 2026).getGoalsFor()).isEqualTo(3);
+            assertThat(statistics.find(teamId, league, 2026).getTotalMatches()).isEqualTo(1);
         }
     }
 
@@ -152,8 +152,8 @@ class CalendarImportIntegrationTest {
         assertThat(stored.getScore()).isEqualTo(es.codeurjc.betsphere.model.MatchScore.totals(2, 1));
         assertThat(stored.getLastModifiedById()).isEqualTo(2L);
         assertThat(stored.getFinishedAt()).isNotNull();
-        assertThat(statistics.find(stored.getHomeTeamRef().getId(), stored.getCompetition().getId(), 2026).goalsFor()).isEqualTo(2);
-        assertThat(statistics.find(stored.getAwayTeamRef().getId(), stored.getCompetition().getId(), 2026).losses()).isEqualTo(1);
+        assertThat(statistics.find(stored.getHomeTeamRef().getId(), stored.getCompetition().getId(), 2026).getGoalsFor()).isEqualTo(2);
+        assertThat(statistics.find(stored.getAwayTeamRef().getId(), stored.getCompetition().getId(), 2026).getLosses()).isEqualTo(1);
         assertThat(matches.count()).isEqualTo(count);
         assertThat(matchReferences.findByMatchId(matchId).orElseThrow().getId()).isEqualTo(referenceId);
         assertThat(matchReferences.findByMatchId(matchId).orElseThrow().getLastSuccessfulSyncAt()).isNotNull();

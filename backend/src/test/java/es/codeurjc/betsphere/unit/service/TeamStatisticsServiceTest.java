@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
-import es.codeurjc.betsphere.dto.StatisticsBackfillDTO;
-import es.codeurjc.betsphere.dto.TeamStatisticsDTO;
+import es.codeurjc.betsphere.model.StatisticsBackfillResult;
+
 import es.codeurjc.betsphere.model.*;
 import es.codeurjc.betsphere.repository.*;
 import es.codeurjc.betsphere.service.TeamStatisticsService;
@@ -25,7 +25,7 @@ class TeamStatisticsServiceTest {
         when(teams.findById(7L)).thenReturn(Optional.of(team));
         when(competitions.findById(10L)).thenReturn(Optional.of(competition));
         when(summaries.findByTeamIdAndCompetitionIdAndSeason(7L, 10L, 2026)).thenReturn(Optional.of(new TeamStatistics(team, competition, 2026)));
-        assertThat(service.find(7L, 10L, 2026).hasResults()).isFalse();
+        assertThat(service.find(7L, 10L, 2026).getTotalMatches()).isZero();
         verify(summaries).findByTeamIdAndCompetitionIdAndSeason(7L, 10L, 2026);
         verify(team, never()).getStatistics(); verifyNoInteractions(matches);
     }
@@ -57,7 +57,7 @@ class TeamStatisticsServiceTest {
         when(matches.findStatisticsBackfillIds(eq(10L), eq(2026), eq(0L), any())).thenReturn(java.util.List.of(7L));
         Match changed = new Match(); changed.setCompetition(competition); changed.setSeason(2025);
         when(matches.findByIdForUpdate(7L)).thenReturn(Optional.of(changed));
-        StatisticsBackfillDTO result = service.backfill(10L, 2026, 0, 1);
+        StatisticsBackfillResult result = service.backfill(10L, 2026, 0, 1);
         assertThat(result.processed()).isZero(); assertThat(result.nextAfterId()).isEqualTo(7L); assertThat(result.hasMore()).isTrue();
         verifyNoInteractions(summaries);
     }
@@ -69,7 +69,7 @@ class TeamStatisticsServiceTest {
         Competition competition = new Competition("League", "Spain", sport, null); competition.setId(10L); competition.getTeams().add(team);
         when(teams.findById(7L)).thenReturn(Optional.of(team));
         when(competitions.findById(10L)).thenReturn(Optional.of(competition));
-        TeamStatisticsDTO result = service.find(7L, 10L, 2026);
+        es.codeurjc.betsphere.dto.TeamStatisticsDTO result = org.mapstruct.factory.Mappers.getMapper(es.codeurjc.betsphere.dto.TeamStatisticsMapper.class).toDTO(service.find(7L, 10L, 2026));
         assertThat(result.supported()).isFalse(); assertThat(result.goalsFor()).isNull();
         verifyNoInteractions(matches);
     }

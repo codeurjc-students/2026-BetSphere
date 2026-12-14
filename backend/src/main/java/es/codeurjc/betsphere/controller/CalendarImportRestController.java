@@ -31,7 +31,7 @@ import es.codeurjc.betsphere.service.CompetitionMappingResetService;
 import es.codeurjc.betsphere.dto.importing.MappingResetPreviewDTO;
 import es.codeurjc.betsphere.dto.importing.MappingResetRequestDTO;
 
-/** Protected by the existing /api/v1/admin/** security rule, including CSRF on writes. */
+/** Mapping and calendar operations require an administrator, including CSRF on writes. */
 @RestController
 @RequestMapping("/api/v1/admin/imports/competitions")
 public class CalendarImportRestController {

@@ -1,6 +1,7 @@
 package es.codeurjc.betsphere.service;
 
 import java.time.LocalDate;
+import java.math.BigDecimal;
 import java.time.Period;
 import java.time.ZoneId;
 import java.util.List;
@@ -87,7 +88,7 @@ public class UserService {
         user.setPassword(passwordEncoder.encode(user.getPassword()));
         user.setRole(List.of("ROLE_REGISTERED"));
         user.setVerified18(true);
-        user.setVirtualBalance(0.0);
+        user.setVirtualBalance(new BigDecimal("0.00"));
 
         return userRepository.save(user);
     }
@@ -97,7 +98,9 @@ public class UserService {
     }
 
     @Transactional
-    public User save(User user) {
+    public User updateAvatar(Long id, String avatarUrl) {
+        User user = getUser(id);
+        user.setAvatarUrl(avatarUrl);
         return userRepository.save(user);
     }
 

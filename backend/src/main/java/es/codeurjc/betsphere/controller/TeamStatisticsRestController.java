@@ -7,20 +7,28 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import es.codeurjc.betsphere.service.TeamStatisticsService;
+import es.codeurjc.betsphere.dto.TeamStatisticsMapper;
+import org.springframework.transaction.annotation.Transactional;
 
 @RequestMapping("/api/v1")
 @RestController
 public class TeamStatisticsRestController {
     private final TeamStatisticsService statistics;
-    public TeamStatisticsRestController(TeamStatisticsService statistics) { this.statistics = statistics; }
+    private final TeamStatisticsMapper mapper;
+    public TeamStatisticsRestController(TeamStatisticsService statistics, TeamStatisticsMapper mapper) {
+        this.statistics = statistics;
+        this.mapper = mapper;
+    }
 
     @GetMapping("/teams/{id}/statistics")
+    @Transactional(readOnly = true)
     public ResponseEntity<?> find(@PathVariable Long id, @RequestParam Long competitionId, @RequestParam int season) {
-        return ResponseEntity.ok(statistics.find(id, competitionId, season));
+        return ResponseEntity.ok(mapper.toDTO(statistics.find(id, competitionId, season)));
     }
 
     @GetMapping("/teams/{id}/statistics/scopes")
-    public ResponseEntity<?> scopes(@PathVariable Long id) { return ResponseEntity.ok(statistics.scopes(id)); }
+    @Transactional(readOnly = true)
+    public ResponseEntity<?> scopes(@PathVariable Long id) { return ResponseEntity.ok(statistics.scopes(id).stream().map(mapper::toScopeDTO).toList()); }
 
     @GetMapping("/admin/statistics/seasons")
     public ResponseEntity<?> seasons(@RequestParam Long competitionId) {
@@ -31,7 +39,7 @@ public class TeamStatisticsRestController {
     public ResponseEntity<?> backfill(@RequestParam Long competitionId, @RequestParam int season,
             @RequestParam(defaultValue = "0") long afterId,
             @RequestParam(defaultValue = "100") int limit) {
-        return ResponseEntity.ok(statistics.backfill(competitionId, season, afterId, limit));
+        return ResponseEntity.ok(mapper.toDTO(statistics.backfill(competitionId, season, afterId, limit)));
     }
 
     @ExceptionHandler(NoSuchElementException.class)

@@ -64,6 +64,7 @@ public class SecurityConfig {
                         "/admin/imports", "/admin/statistics", "/admin/matches", "/admin/matches/*").permitAll()
                 .requestMatchers("/docs/**", "/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
                 .requestMatchers("/api/v1/auth/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/v1/wallets/*/test-credits").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/v1/matches/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/users/").permitAll()       
                 .requestMatchers(HttpMethod.GET, "/api/v1/images/**").permitAll()

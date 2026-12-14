@@ -76,19 +76,24 @@ import tools.jackson.databind.json.JsonMapper;
 
 @WebMvcTest({CalendarImportRestController.class, MatchSyncRestController.class, LoginRestController.class, WebController.class,
         es.codeurjc.betsphere.controller.TeamStatisticsRestController.class})
-@Import({SecurityConfig.class, CalendarImportRestMapper.class})
+@Import({SecurityConfig.class, CalendarImportRestMapper.class, es.codeurjc.betsphere.dto.TeamStatisticsMapperImpl.class})
 class CalendarImportRestControllerTest {
     @MockitoBean private es.codeurjc.betsphere.service.TeamStatisticsService statistics;
 
     @Test
     void statisticsArePublicAndUseExplicitCompetitionAndSeasonWithoutExposingEntities() throws Exception {
-        when(statistics.find(7L, 10L, 2026)).thenReturn(new es.codeurjc.betsphere.dto.TeamStatisticsDTO(
-                7L, 10L, 2026, true, true, 1L, 0L, 1L, 0L, 0L, 0L, 0L, 0.0, 0.0));
+        Team team = new Team(); team.setId(7L);
+        es.codeurjc.betsphere.model.Sport sport = new es.codeurjc.betsphere.model.Sport("Football", null);
+        sport.setScoreRule(es.codeurjc.betsphere.model.ScoreRule.FOOTBALL);
+        es.codeurjc.betsphere.model.Competition league = new es.codeurjc.betsphere.model.Competition("La Liga", "Spain", sport, null);
+        league.setId(10L);
+        es.codeurjc.betsphere.model.TeamStatistics summary = new es.codeurjc.betsphere.model.TeamStatistics(team, league, 2026);
+        when(statistics.find(7L, 10L, 2026)).thenReturn(summary);
         mvc.perform(get("/api/v1/teams/7/statistics?competitionId=10&season=2026"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.season").value(2026))
-                .andExpect(jsonPath("$.hasResults").value(true)).andExpect(jsonPath("$.goalsFor").value(0))
+                .andExpect(jsonPath("$.hasResults").value(false)).andExpect(jsonPath("$.goalsFor").value(0))
                 .andExpect(jsonPath("$.team").doesNotExist()).andExpect(jsonPath("$.competition").doesNotExist());
-        when(statistics.scopes(7L)).thenReturn(List.of(new es.codeurjc.betsphere.dto.TeamStatisticsScopeDTO(10L, "La Liga", 2026)));
+        when(statistics.scopes(7L)).thenReturn(List.of(summary));
         mvc.perform(get("/api/v1/teams/7/statistics/scopes")).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].competitionName").value("La Liga"));
         verify(statistics).find(7L, 10L, 2026);
@@ -111,7 +116,7 @@ class CalendarImportRestControllerTest {
         mvc.perform(mutation(HttpMethod.POST, path, "user-token", "{}")).andExpect(status().isForbidden());
         mvc.perform(post(path).header("Authorization", "Bearer admin-token")).andExpect(status().isForbidden());
         verifyNoInteractions(statistics);
-        when(statistics.backfill(10L, 2026, 0L, 100)).thenReturn(new es.codeurjc.betsphere.dto.StatisticsBackfillDTO(2, 9L, false));
+        when(statistics.backfill(10L, 2026, 0L, 100)).thenReturn(new es.codeurjc.betsphere.model.StatisticsBackfillResult(2, 9L, false));
         mvc.perform(mutation(HttpMethod.POST, path, "admin-token", "{}")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.nextAfterId").value(9)).andExpect(jsonPath("$.hasMore").value(false));
         verify(statistics).backfill(10L, 2026, 0L, 100);

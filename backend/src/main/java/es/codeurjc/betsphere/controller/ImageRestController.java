@@ -44,7 +44,7 @@ public class ImageRestController {
             User user = userService.getByEmail(principal.getName());
             String previousKey = avatarKey(user.getAvatarUrl());
             user.setAvatarUrl("/api/v1/images/" + key);
-            userService.save(user);
+            userService.updateAvatar(user.getId(), user.getAvatarUrl());
             if (previousKey != null && !previousKey.equals(key)) {
                 imageStorageService.delete(previousKey);
             }
@@ -88,7 +88,7 @@ public class ImageRestController {
         }
         imageStorageService.delete(key);
         user.setAvatarUrl(null);
-        userService.save(user);
+        userService.updateAvatar(user.getId(), null);
         return ResponseEntity.noContent().build();
     }
 
