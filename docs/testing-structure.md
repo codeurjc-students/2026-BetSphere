@@ -1,5 +1,9 @@
 # Pruebas de BetSphere
 
+## Arranque de Maven en CI: 14/12/2026
+
+Basic Backend CI falló antes de compilar porque Maven Central devolvió HTTP 429 al descargar la distribución del wrapper. Repetir el job no resolvió el límite. Basic Backend CI y Full CI utilizan ahora el comando `mvn` preinstalado en el runner de GitHub y registran `mvn --version`; se mantienen los filtros de pruebas, Java 21 y el control de cobertura. El wrapper y su versión para desarrollo local no cambian. Los dos YAML se validaron con SnakeYAML y se comprobaron sus comandos; `git diff --check` correcto. La ejecución de estos workflows requiere el runner remoto: **Full CI del nuevo commit queda pendiente**.
+
 ## Interfaz del monedero y rutas restauradas (P4-06 · #151): 14/12/2026
 
 - Se conservan los controladores separados y se restauran las rutas administrativas de importación/sincronización bajo `/api/v1/admin/imports` y de estadísticas bajo `/api/v1/admin/statistics`. El monedero mantiene sus rutas propias bajo `/api/v1/wallets`. Cliente, seguridad y OpenAPI están sincronizados con estas rutas. Se mantienen los mappers en los controladores.
@@ -324,7 +328,7 @@ npm.cmd run test:coverage
 npm.cmd run build
 ```
 
-Full CI ejecuta `xvfb-run ./mvnw clean verify` en Linux y ejecuta Vitest y la compilación del frontend. La fase `verify` genera el informe de JaCoCo y exige al menos un 70 % de cobertura de líneas en el backend. Vitest exige el mismo mínimo en el cliente. Ejecutar únicamente `mvn test` no alcanza la comprobación de JaCoCo. La ejecución limpia evita reutilizar datos de cobertura de pruebas anteriores.
+Full CI ejecuta `xvfb-run mvn clean verify` en Linux y ejecuta Vitest y la compilación del frontend. La fase `verify` genera el informe de JaCoCo y exige al menos un 70 % de cobertura de líneas en el backend. Vitest exige el mismo mínimo en el cliente. Ejecutar únicamente `mvn test` no alcanza la comprobación de JaCoCo. La ejecución limpia evita reutilizar datos de cobertura de pruebas anteriores.
 
 Los informes de Maven están en `backend/target/surefire-reports/`. Los informes de cobertura están en `backend/target/site/jacoco/` y `frontend/coverage/`. Full CI guarda los informes disponibles en el artefacto `coverage-reports`, incluso si falla un paso anterior. El umbral configurado no demuestra por sí solo el porcentaje: debe consultarse el informe de una ejecución completa del commit evaluado.
 

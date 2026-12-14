@@ -26,39 +26,23 @@ jobs:
           distribution: 'temurin'
           cache: 'maven' # Save dependencies so future executions will be faster
 
-      - name: Make Maven Wrapper executable
+      # Use the runner installation instead of downloading Maven through the wrapper.
+      - name: Check runner Maven
         working-directory: ./backend
-        run: chmod +x mvnw # Permission for safety
-
-      - name: Prepare Maven distribution
-        working-directory: ./backend
-        env:
-          MVNW_VERBOSE: 'true'
-        run: |
-          for attempt in 1 2 3; do
-            if ./mvnw --version; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "Maven download failed on attempt $attempt. Retrying in 5 seconds."
-              sleep 5
-            fi
-          done
-          echo "::error::Maven Wrapper could not start after 3 attempts."
-          exit 1
+        run: mvn --version
 
       - name: Compile application
         working-directory: ./backend
-        run: ./mvnw clean compile test-compile
+        run: mvn clean compile test-compile
 
       - name: Run backend tests without browser suites
         working-directory: ./backend
-        run: ./mvnw test -Dtest="!**/e2e/ui/**,!**/integration/clientapi/**"
+        run: mvn test -Dtest="!**/e2e/ui/**,!**/integration/clientapi/**"
 
       - name: Prepare Java analysis inputs
         if: env.RUN_SONAR == 'true'
         working-directory: ./backend
-        run: ./mvnw --batch-mode jacoco:report dependency:copy-dependencies
+        run: mvn --batch-mode jacoco:report dependency:copy-dependencies
 
       - name: Setup Node.js for frontend coverage
         if: env.RUN_SONAR == 'true'
