@@ -1,7 +1,9 @@
 package es.codeurjc.betsphere.model;
 
 import java.time.LocalDate;
+import java.math.BigDecimal;
 import java.util.List;
+import org.hibernate.annotations.DynamicUpdate;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -11,8 +13,11 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.CascadeType;
 
 @Entity 
+@DynamicUpdate
 @Table(name="users")
 public class User {
     
@@ -31,7 +36,10 @@ public class User {
 
     @ElementCollection(fetch = FetchType.EAGER)
     private List<String> roles;
-    private Double virtualBalance;
+    @Column(precision = 19, scale = 2)
+    private BigDecimal virtualBalance = new BigDecimal("0.00");
+    @OneToMany(mappedBy = "user", cascade = CascadeType.REMOVE)
+    private List<WalletMovement> walletMovements;
     private String avatarUrl;
     private Boolean verified18;
     private LocalDate birthDate;
@@ -51,7 +59,7 @@ public class User {
         this.roles = roles;
         this.birthDate = birthDate;
         this.verified18 = true; 
-        this.virtualBalance = 0.0;
+        this.virtualBalance = new BigDecimal("0.00");
     }
 
     public String getPassword() {
@@ -72,8 +80,8 @@ public class User {
     public void setPassword(String password) { this.password = password; }
     public List<String> getRoles() {return roles;}
     public void setRole(List<String> roles) { this.roles = roles; }
-    public Double getVirtualBalance() { return virtualBalance; }
-    public void setVirtualBalance(Double virtualBalance) { this.virtualBalance = virtualBalance; }
+    public BigDecimal getVirtualBalance() { return virtualBalance; }
+    public void setVirtualBalance(BigDecimal virtualBalance) { this.virtualBalance = virtualBalance; }
     public String getAvatarUrl() { return avatarUrl; }
     public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
     public Boolean getVerified18() { return verified18; }

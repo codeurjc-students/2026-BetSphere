@@ -25,6 +25,14 @@ Las funcionalidades disponibles desde la interfaz se presentan con sus capturas 
 
 ## Funcionalidad adicional
 
+El monedero virtual de P4-06 incorpora importes exactos, movimientos privados
+paginados en el historial del usuario y operaciones internas de abono, cargo y reversión.
+El perfil y el historial consultan el saldo actual; los movimientos muestran fecha,
+referencia, tipo e importe firmado y permiten reintentar si falla la carga. La carga
+de créditos de prueba requiere administrador y activación expresa. Esta base se
+describe en la [guía del monedero](wallet.md); las apuestas, el historial de
+resultados y los pagos de Stripe siguen pendientes de sus respectivas issues.
+
 | Rol | Funcionalidad | Estado | Descripción actual |
 | :--- | :--- | :--- | :--- |
 | Usuario registrado | Chat en directo de los partidos. | Pendiente | La herramienta de chat muestra un aviso de disponibilidad futura. No se pueden enviar ni consultar mensajes. |

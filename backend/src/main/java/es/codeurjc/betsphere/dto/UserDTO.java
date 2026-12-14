@@ -1,6 +1,7 @@
 package es.codeurjc.betsphere.dto;
 
 import java.time.LocalDate;
+import java.math.BigDecimal;
 import java.util.List;
 
 public record UserDTO(
@@ -9,7 +10,7 @@ public record UserDTO(
     String email,
     List<String> roles,
     LocalDate birthDate,
-    Double virtualBalance,
+    BigDecimal virtualBalance,
     String avatarUrl
 ){
     

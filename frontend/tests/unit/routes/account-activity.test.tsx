@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider, useLoaderData } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
-import ProfilePage, { clientAction } from "../../../app/routes/profile";
-import HistoryPage from "../../../app/routes/history";
+import ProfilePage, { clientAction, clientLoader as profileLoader } from "../../../app/routes/profile";
+import HistoryPage, { clientLoader as historyLoader } from "../../../app/routes/history";
 import { useAuthStore } from "../../../app/stores/auth-store";
 import type { UserDTO } from "../../../app/dtos/UserDTO";
 
@@ -24,15 +24,16 @@ function renderAccount(action?: () => { avatarUrl: string } | { error: string })
   const router = createMemoryRouter([
     {
       path: "/profile",
-      loader: () => user,
+      loader: () => ({ user, balance: user.virtualBalance }),
       action,
-      Component: () => <ProfilePage loaderData={useLoaderData() as UserDTO} />,
+      Component: () => <ProfilePage loaderData={useLoaderData() as Awaited<ReturnType<typeof profileLoader>>} />,
       HydrateFallback: () => null,
     },
     {
       path: "/history",
-      loader: () => user,
-      Component: () => <HistoryPage loaderData={useLoaderData() as UserDTO} />,
+      loader: () => ({ user, balance: user.virtualBalance, page: 0,
+        movements: { content: [], number: 0, size: 10, totalElements: 0, totalPages: 0, last: true } }),
+      Component: () => <HistoryPage loaderData={useLoaderData() as Awaited<ReturnType<typeof historyLoader>>} />,
       HydrateFallback: () => null,
     },
   ], { initialEntries: ["/profile"] });

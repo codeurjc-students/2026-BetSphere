@@ -10,8 +10,8 @@ class TeamStatisticsTest {
     void emptySamplesHaveNoAverageAndResultChangesAreReversible() {
         Sport sport = new Sport("Football", null); sport.setScoreRule(ScoreRule.FOOTBALL);
         TeamStatistics stats = new TeamStatistics(new Team(), new Competition("League", "Spain", sport, null), 2026);
-        assertThat(TeamStatisticsDTO.from(stats).hasResults()).isFalse();
-        assertThat(TeamStatisticsDTO.from(stats).goalsForPerMatch()).isNull();
+        assertThat(org.mapstruct.factory.Mappers.getMapper(es.codeurjc.betsphere.dto.TeamStatisticsMapper.class).toDTO(stats).hasResults()).isFalse();
+        assertThat(org.mapstruct.factory.Mappers.getMapper(es.codeurjc.betsphere.dto.TeamStatisticsMapper.class).toDTO(stats).goalsForPerMatch()).isNull();
         TeamStatisticsChange draw = TeamStatisticsChange.result(0, 0, 1);
         assertThat(draw.totalMatches()).isEqualTo(1);
         assertThat(draw.draws()).isEqualTo(1);

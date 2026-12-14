@@ -154,7 +154,7 @@ public class CompetitionRestController {
     public ResponseEntity<?> createTeamForCompetition(@PathVariable Long competitionId, @RequestBody TeamBasicInfoDTO teamDTO) {
         try {
             Team savedTeam = competitionService.createAndLinkTeam(competitionId,
-                    new Team(teamDTO.name(), teamDTO.country(), teamDTO.logoUrl()));
+                    teamMapper.toEntity(teamDTO));
 
             URI location = ServletUriComponentsBuilder.fromCurrentContextPath()
                     .path("/api/v1/teams/{teamId}")

@@ -606,6 +606,13 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--green); outline
 .history-layout .balance-panel strong { color: #761b2b; }
 .history-ledger h2, .history-views h2 { font: 700 1.6rem/1.1 var(--display); margin: 0; }
 .history-views { grid-column: 1 / -1; }
+.history-ledger[aria-labelledby="ledger-heading"] { grid-column: 1 / -1; }
+.wallet-movements { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.wallet-movements li { padding: .9rem 0; border-bottom: 1px solid var(--line); }
+.wallet-movement-top, .wallet-pagination { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .4rem 1rem; }
+.wallet-amount { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wallet-movements time, .wallet-movements small { display: block; color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
+.wallet-pagination { padding-top: 1rem; }
 .history-section-top { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: .4rem 1rem; }
 .history-section-top p { color: var(--muted); margin: .45rem 0 .85rem; }
 .history-empty { margin: .75rem 0 0; padding: .85rem 1rem; border-left: 2px solid var(--line); color: var(--muted); }

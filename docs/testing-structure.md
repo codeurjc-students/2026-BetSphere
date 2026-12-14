@@ -1,5 +1,32 @@
 # Pruebas de BetSphere
 
+## Arranque de Maven en CI: 14/12/2026
+
+Basic Backend CI falló antes de compilar porque Maven Central devolvió HTTP 429 al descargar la distribución del wrapper. Repetir el job no resolvió el límite. Basic Backend CI y Full CI utilizan ahora el comando `mvn` preinstalado en el runner de GitHub y registran `mvn --version`; se mantienen los filtros de pruebas, Java 21 y el control de cobertura. El wrapper y su versión para desarrollo local no cambian. Los dos YAML se validaron con SnakeYAML y se comprobaron sus comandos; `git diff --check` correcto. La ejecución de estos workflows requiere el runner remoto: **Full CI del nuevo commit queda pendiente**.
+
+## Interfaz del monedero y rutas restauradas (P4-06 · #151): 14/12/2026
+
+- Se conservan los controladores separados y se restauran las rutas administrativas de importación/sincronización bajo `/api/v1/admin/imports` y de estadísticas bajo `/api/v1/admin/statistics`. El monedero mantiene sus rutas propias bajo `/api/v1/wallets`. Cliente, seguridad y OpenAPI están sincronizados con estas rutas. Se mantienen los mappers en los controladores.
+- Frontend completo: desde `frontend`, con `NODE_OPTIONS=--experimental-strip-types`, `node node_modules/vitest/vitest.mjs run --coverage --configLoader native --pool threads --maxWorkers 1`: **218 pruebas correctas en 40 archivos**, cero fallos. **86,22 % de cobertura de líneas (1014/1176)**. Incluye saldo actualizado frente al saldo antiguo de sesión, movimientos firmados y reversiones, paginación e historial en la URL, estados vacíos, errores parciales y reintentos, cancelación de respuestas anteriores y acceso privado. Log: `frontend/node_modules/.cache/wallet-ui-coverage.log`.
+- `npm.cmd run build`: tipos, TypeScript y compilación correctos. ESLint de perfil, historial, servicio/DTO del monedero, servicios de rutas restauradas y pruebas nuevas/modificadas: correcto.
+- Backend/navegador: desde `backend`, con la misma variable de Node, `.\mvnw.cmd -f verification-wallet.pom.xml test '-Dtest=CalendarImportRestControllerTest,WalletRestControllerTest,MatchLifecycleApiE2ETest,WalletUiE2ETest'`: **47 pruebas correctas**, cero fallos, errores u omisiones. El POM temporal solo cambió `build.directory` a `target/wallet-frontend` y se retiró al terminar. El comando habitual utiliza el mismo filtro sin el POM temporal. Logs en `backend/target/wallet-frontend-check.log`.
+- `WalletUiE2ETest` usa HTTP, MySQL, almacenamiento S3-compatible y Chrome reales desechables. Inicia sesión con saldo cero, registra movimientos mediante el servicio y comprueba el saldo nuevo en perfil e historial. Verifica cargos, reversión, diez movimientos por página, enlaces por teclado, recarga y atrás, conservación de partidos visitados y ausencia de desbordamiento a 400 px. Se inspeccionaron `backend/target/operations-screenshots/wallet-desktop.png` y `wallet-mobile.png`: referencias largas ajustadas al ancho, texto legible y estructura coherente en ambos tamaños. El foco usa el estilo visible común de la aplicación.
+- OpenAPI YAML y JSON embebido en HTML válidos e idénticos, comprobados con SnakeYAML. `git diff --check` correcto. Los movimientos se crearon en bases desechables, sin modificar saldos del usuario. No se repitió una medición global de cobertura del backend.
+
+**Full CI sobre el futuro commit de la PR queda pendiente y se acredita por separado.**
+
+## Comprobación anterior de capas del monedero (antes de restaurar rutas): 14/12/2026
+
+- Backend, desde `backend`: `.\mvnw.cmd -f verification-wallet.pom.xml test '-Dtest=WalletIntegrationTest,WalletUpgradeIntegrationTest,WalletRestControllerTest,CalendarImportRestControllerTest,TeamStatisticsTest,TeamStatisticsServiceTest,TeamStatisticsIntegrationTest,CalendarImportIntegrationTest,MatchLifecycleApiE2ETest,UserRegistrationTest,UserProfileValidationTest,AdminUserServiceTest'`: **89 pruebas correctas**, cero fallos, errores u omisiones. El POM temporal solo cambió `build.directory` a `target/wallet-refactor` para evitar clases antiguas o inaccesibles en la salida compartida de OneDrive; se retiró al terminar. El comando habitual utiliza el mismo filtro sin `-f verification-wallet.pom.xml`.
+- `WalletUpgradeIntegrationTest` crea la antigua tabla de usuarios con saldo DOUBLE en MySQL desechable antes de arrancar Spring. Hibernate actualiza la columna y el servicio registra las aperturas en Java. Comprueba NULL, cero, 12.345 → 12.35, 99.999 → 100.00 y repetición sin duplicados. Se ha retirado el SQL manual de la primera implementación. No se actualizó la base de datos del usuario.
+- Las seis pruebas de `WalletIntegrationTest` comprueban conciliación, cargos concurrentes sin sobregiro, abonos y reintentos sin duplicados, precisión, reversión por propietario y única, insuficiencia de saldo, rollback, paginación, eliminación de cuenta y edición del perfil/avatar que conserva un abono simultáneo.
+- Las pruebas web usan los mappers reales de monedero y estadísticas con la cadena de seguridad. Comprueban DTO de entrada → entidad, salida sin entidades serializadas, rutas bajo `/wallets`, `/competitions` y `/matches`, privacidad, administrador y CSRF. Las diez pruebas de API de ciclo de partidos verifican también las nuevas rutas de sincronización con HTTP y MySQL reales. Estadísticas e importación conservan su comportamiento tras devolver entidades y resultados de dominio desde el servicio.
+- Frontend, desde `frontend`, con `NODE_OPTIONS=--experimental-strip-types`: `node node_modules/vitest/vitest.mjs run tests/unit/services/team-statistics.test.ts tests/unit/services/calendar-import-service.test.ts tests/unit/services/match-sync.test.ts tests/unit/routes/admin-statistics.test.tsx tests/unit/routes/admin-imports.test.tsx tests/unit/routes/match-operations.test.tsx --configLoader native --pool threads --maxWorkers 1`: **75 pruebas correctas en seis archivos**. Incluye contratos nuevos, filtros, cursores y operaciones administrativas.
+- `npm.cmd run build` y ESLint de los tres servicios TypeScript y sus tres archivos de pruebas: correctos. OpenAPI YAML y JSON embebido en HTML válidos e idénticos, comprobados con SnakeYAML. `git diff --check` correcto.
+- Logs del backend en `backend/target/wallet-refactor-integration.log` e informes en `backend/target/wallet-refactor/surefire-reports/`. No se ha realizado una nueva medición de cobertura global ni una revisión visual, pues este ajuste afecta contratos y capas, sin cambios de presentación.
+
+**Full CI sobre el futuro commit de la PR queda pendiente y se acredita por separado.**
+
 ## Comprobación previa a commit y PR de P4-05: 14/12/2026
 
 - Suite completa del frontend: con `NODE_OPTIONS=--experimental-strip-types`, `node node_modules/vitest/vitest.mjs run --coverage --configLoader native --pool threads --maxWorkers 1`: **211 pruebas correctas en 38 archivos**, **85,73 % de cobertura de líneas (986/1150)**. La prueba de foto de perfil que había fallado intermitentemente el día 10 pasó en esta ejecución, sin modificarla.
@@ -301,7 +328,7 @@ npm.cmd run test:coverage
 npm.cmd run build
 ```
 
-Full CI ejecuta `xvfb-run ./mvnw clean verify` en Linux y ejecuta Vitest y la compilación del frontend. La fase `verify` genera el informe de JaCoCo y exige al menos un 70 % de cobertura de líneas en el backend. Vitest exige el mismo mínimo en el cliente. Ejecutar únicamente `mvn test` no alcanza la comprobación de JaCoCo. La ejecución limpia evita reutilizar datos de cobertura de pruebas anteriores.
+Full CI ejecuta `xvfb-run mvn clean verify` en Linux y ejecuta Vitest y la compilación del frontend. La fase `verify` genera el informe de JaCoCo y exige al menos un 70 % de cobertura de líneas en el backend. Vitest exige el mismo mínimo en el cliente. Ejecutar únicamente `mvn test` no alcanza la comprobación de JaCoCo. La ejecución limpia evita reutilizar datos de cobertura de pruebas anteriores.
 
 Los informes de Maven están en `backend/target/surefire-reports/`. Los informes de cobertura están en `backend/target/site/jacoco/` y `frontend/coverage/`. Full CI guarda los informes disponibles en el artefacto `coverage-reports`, incluso si falla un paso anterior. El umbral configurado no demuestra por sí solo el porcentaje: debe consultarse el informe de una ejecución completa del commit evaluado.
 

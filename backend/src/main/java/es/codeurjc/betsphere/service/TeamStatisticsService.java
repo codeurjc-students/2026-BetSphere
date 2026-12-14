@@ -10,7 +10,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import es.codeurjc.betsphere.dto.*;
 import es.codeurjc.betsphere.model.*;
 import es.codeurjc.betsphere.repository.*;
 
@@ -29,7 +28,7 @@ public class TeamStatisticsService {
     }
 
     @Transactional(readOnly = true)
-    public TeamStatisticsDTO find(Long teamId, Long competitionId, int season) {
+    public TeamStatistics find(Long teamId, Long competitionId, int season) {
         TeamStatistics.validateSeason(season);
         Team team = teams.findById(teamId).orElseThrow(() -> new NoSuchElementException("Team not found."));
         Competition competition = competitions.findById(competitionId)
@@ -38,19 +37,13 @@ public class TeamStatisticsService {
         if (saved.isEmpty() && competition.getTeams().stream().noneMatch(entry -> entry.getId().equals(teamId))) {
             throw new IllegalArgumentException("Team does not participate in this competition.");
         }
-        if (competition.getSport().getScoreRule() != ScoreRule.FOOTBALL) {
-            return TeamStatisticsDTO.unsupported(teamId, competitionId, season);
-        }
-        if (saved.isPresent()) return TeamStatisticsDTO.from(saved.get());
-        return TeamStatisticsDTO.from(new TeamStatistics(team, competition, season));
+        return saved.orElseGet(() -> new TeamStatistics(team, competition, season));
     }
 
     @Transactional(readOnly = true)
-    public List<TeamStatisticsScopeDTO> scopes(Long teamId) {
+    public List<TeamStatistics> scopes(Long teamId) {
         if (!teams.existsById(teamId)) throw new NoSuchElementException("Team not found.");
-        return statistics.findByTeamIdOrderByCompetitionIdAscSeasonDesc(teamId).stream()
-                .map(row -> new TeamStatisticsScopeDTO(row.getCompetition().getId(), row.getCompetition().getName(), row.getSeason()))
-                .toList();
+        return statistics.findByTeamIdOrderByCompetitionIdAscSeasonDesc(teamId);
     }
 
     /** Caller holds the match lock. Both result and summaries commit or roll back together. */
@@ -128,7 +121,7 @@ public class TeamStatisticsService {
 
     /** Bounded keyset backfill of locally saved matches in one explicit scope. */
     @Transactional
-    public StatisticsBackfillDTO backfill(Long competitionId, int season, long afterId, int limit) {
+    public StatisticsBackfillResult backfill(Long competitionId, int season, long afterId, int limit) {
         TeamStatistics.validateSeason(season);
         if (afterId < 0 || limit < 1 || limit > 100) throw new IllegalArgumentException("Use afterId >= 0 and limit between 1 and 100.");
         requireFootballCompetition(competitionId);
@@ -143,6 +136,6 @@ public class TeamStatisticsService {
                 processed++;
             }
         }
-        return new StatisticsBackfillDTO(processed, ids.isEmpty() ? afterId : ids.getLast(), ids.size() == limit);
+        return new StatisticsBackfillResult(processed, ids.isEmpty() ? afterId : ids.getLast(), ids.size() == limit);
     }
 }

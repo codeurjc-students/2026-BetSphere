@@ -31,9 +31,6 @@ public class TeamStatistics {
         validateSeason(season);
         this.team = Objects.requireNonNull(team);
         this.competition = Objects.requireNonNull(competition);
-        if (competition.getSport() == null || competition.getSport().getScoreRule() != ScoreRule.FOOTBALL) {
-            throw new IllegalArgumentException("Football statistics require a football competition.");
-        }
         this.season = season;
     }
 

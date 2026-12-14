@@ -43,6 +43,18 @@ El navegador ejecuta una SPA de React que consume una API REST de Spring Boot. M
 
 ## Arquitectura
 
+Los recursos REST usan `/api/v1/{entidades}`, con el nombre en plural. La autorización
+se configura en Spring Security, sin añadir un prefijo `/admin` a los recursos.
+El controlador recibe el DTO y utiliza su mapper para obtener la entidad que entrega
+al servicio. El servicio trabaja con entidades y devuelve entidades; el controlador
+las convierte a DTO mediante el mapper antes de responder. Los resultados de
+operaciones, como un informe de backfill o importación, son objetos del dominio y
+también se convierten en el controlador. Los servicios del dominio no construyen DTO.
+
+El [monedero virtual (P4-06)](wallet.md) mantiene el saldo exacto en `User` y
+registra sus cambios en `WalletMovement`, mediante un servicio transaccional.
+La guía incluye API, carga de créditos de prueba y migración de saldos existentes.
+
 ### Modelo del dominio
 
 El diagrama recoge las entidades principales del catálogo, las estadísticas y las cuentas. Las entidades de vinculación con proveedores se describen a continuación. Los extremos indican cuántas instancias pueden participar en cada relación. Las referencias JPA aparecen como asociaciones y los demás campos como atributos.
@@ -94,7 +106,7 @@ class User {
     -String email
     -String password
     -List~String~ roles
-    -Double virtualBalance
+    -BigDecimal virtualBalance
     -String avatarUrl
     -Boolean verified18
     -LocalDate birthDate
@@ -119,7 +131,7 @@ Cada competición requiere un deporte. Las inscripciones de equipos se guardan e
 | `TeamStatistics`, `TeamStatisticsScope` y `TeamStatisticsChange` | Resumen persistido, identidad de ámbito y diferencias de resultados. El piloto contabiliza fútbol; otros deportes devuelven disponibilidad falsa y métricas nulas. |
 | `TeamStatisticsRepository` | Consultas por ámbito y escritura atómica en MySQL. Un `INSERT ... ON DUPLICATE KEY UPDATE` crea el ámbito si falta y un `UPDATE` aplica las diferencias sin perder escrituras simultáneas. Las condiciones del `UPDATE` impiden totales negativos. |
 | `TeamStatisticsService` | Lectura, opciones disponibles, contabilización y backfill acotado. Ordena los ámbitos afectados antes de escribir para mantener un orden de bloqueo consistente. Refresca los resúmenes gestionados tras las escrituras nativas. |
-| `TeamStatisticsRestController` y DTO | Consultas públicas filtradas y backfill exclusivo de administrador con la regla de CSRF existente. No hay un CRUD público de contadores ni serialización de entidades. |
+| `TeamStatisticsRestController`, `TeamStatisticsMapper` y DTO | Consultas públicas filtradas y backfill exclusivo de administrador con la regla de CSRF existente. No hay un CRUD público de contadores ni serialización de entidades. |
 
 `Match.season` conserva la temporada independientemente de la fecha de inicio. El importador guarda el año recibido y verifica la identidad externa, competición y participantes antes de recuperar una temporada antigua. No cambia una temporada conocida por otra distinta. Incluso cuando un marcador corregido manualmente queda protegido frente al proveedor, puede recuperarse su temporada y contabilizarse el resultado local conservado. La sincronización también valida la temporada y la incorpora por el servicio de partidos. Las ediciones manuales conservan la temporada al omitirla dentro de la misma competición; pueden asignarla o corregirla en partidos manuales, mientras que los importados la reciben del proveedor. Cambiar de competición un partido manual sin marcador requiere indicar la temporada nueva o deja el dato sin resolver.
 

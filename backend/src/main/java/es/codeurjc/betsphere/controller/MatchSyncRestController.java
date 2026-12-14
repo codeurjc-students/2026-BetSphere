@@ -23,7 +23,7 @@ import es.codeurjc.betsphere.service.MatchSyncService;
 import es.codeurjc.betsphere.service.MatchSyncControlService;
 import es.codeurjc.betsphere.service.UserService;
 
-/** Protected by the existing admin role and CSRF rules for /api/v1/admin/**. */
+/** Synchronization operations require an administrator and CSRF on writes. */
 @RestController
 @RequestMapping("/api/v1/admin/imports/matches")
 public class MatchSyncRestController {
