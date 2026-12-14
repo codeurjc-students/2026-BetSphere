@@ -85,6 +85,7 @@ public class MatchSyncWriter {
         MatchScore score = scored ? MatchScore.totals(incoming.homeScore(), incoming.awayScore()) : current.getScore();
         String status = incoming.status().name();
         if (status.equals(current.getGameStatus()) && Objects.equals(score, current.getScore())) {
+            matchService.recoverImportedSeason(matchId, incoming.season());
             reference.setLastSuccessfulSyncAt(clock.instant().truncatedTo(ChronoUnit.MICROS));
             return new MatchSyncResult(matchId, MatchSyncOutcome.UNCHANGED);
         }
@@ -99,17 +100,23 @@ public class MatchSyncWriter {
         requested.setAwayOdds(current.getAwayOdds());
         requested.setBestOfSets(current.getBestOfSets());
         requested.setGameStatus(status);
+        requested.setSeason(current.getSeason());
         requested.setScore(score);
         if (automatic) {
             matchService.updateFromProvider(matchId, requested);
         } else {
             matchService.update(matchId, requested, author);
         }
+        matchService.recoverImportedSeason(matchId, incoming.season());
         reference.setLastSuccessfulSyncAt(clock.instant().truncatedTo(ChronoUnit.MICROS));
         return new MatchSyncResult(matchId, MatchSyncOutcome.UPDATED);
     }
 
     private void validateIdentity(Match match, ExternalMatchData incoming) {
+        es.codeurjc.betsphere.model.TeamStatistics.validateSeason(incoming.season());
+        if (match.getSeason() != null && match.getSeason() != incoming.season()) {
+            throw new IllegalStateException("Provider season does not match the saved season.");
+        }
         if (match.getCompetition() == null || match.getCompetition().getSport() == null
                 || match.getCompetition().getSport().getScoreRule() != ScoreRule.FOOTBALL) {
             throw new IllegalArgumentException("Synchronization requires a football match.");

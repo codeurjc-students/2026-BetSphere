@@ -64,6 +64,7 @@ const fieldMap: Record<Entity, Field[]> = {
   matches: [
     { name: "homeTeamId", label: "Home team", type: "select" }, { name: "awayTeamId", label: "Away team", type: "select" },
     { name: "competitionId", label: "Competition", type: "select" }, { name: "matchDate", label: "Date and time", type: "datetime-local" },
+    { name: "season", label: "Season starting year (optional)", type: "number" },
     { name: "homeOdds", label: "Home odds", type: "number" }, { name: "drawOdds", label: "Draw odds", type: "number" },
     { name: "awayOdds", label: "Away odds", type: "number" },
     { name: "bestOfSets", label: "Tennis format override (optional)", type: "select", options: [{ value: "3", label: "Best of 3 sets" }, { value: "5", label: "Best of 5 sets" }] },
@@ -197,6 +198,7 @@ export default function AdminPage({ loaderData }: Route.ComponentProps) {
     <nav className="admin-task-links" aria-label="Administration tasks">
       <Link className="surface-card" to="/admin/matches"><strong>Scores &amp; synchronization →</strong><span>Find a match, update its score or status, synchronize with the provider, pause or resume updates.</span></Link>
       <Link className="surface-card" to="/admin/imports"><strong>Calendar imports →</strong><span>Import a competition season, connect teams and resolve pending fixtures.</span></Link>
+      <Link className="surface-card" to="/admin/statistics"><strong>Statistics backfill →</strong><span>Process saved results by competition and season without importing the calendar.</span></Link>
     </nav>
     <h2 className="section-title mt-4">Catalog &amp; users</h2>
     <p className="muted">Create and edit catalog records below. For live scores and provider updates, open Scores &amp; synchronization.</p>
@@ -227,7 +229,7 @@ export default function AdminPage({ loaderData }: Route.ComponentProps) {
       {formError && <div className="alert alert-danger mb-3" role="alert">{formError}</div>}
       <fetcher.Form method="post" encType="multipart/form-data"><input type="hidden" name="entity" value={active} /><input type="hidden" name="intent" value={editing ? "edit" : "create"} />{editing && <input type="hidden" name="id" value={(editing as { id: number }).id} />}<div className="row g-3">{fields.map((field) => {
         const options = field.options ?? optionsFor(field.name);
-        const required = !["image", "homeOdds", "drawOdds", "awayOdds", "scoreRule", "defaultBestOfSets", "bestOfSets"].includes(field.name);
+        const required = !["image", "homeOdds", "drawOdds", "awayOdds", "scoreRule", "defaultBestOfSets", "bestOfSets", "season"].includes(field.name);
         return <div className="col-md-6" key={field.name}><label className="form-label" htmlFor={`admin-${field.name}`}>{field.label}</label>{field.type === "select" ? <select id={`admin-${field.name}`} name={field.name} className="form-select" required={required} defaultValue={form[field.name] ?? ""}><option value="">Select…</option>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select> : field.type === "file" ? <input id={`admin-${field.name}`} name="image" className="form-control" type="file" accept="image/jpeg,image/png,image/webp,image/gif" /> : <input id={`admin-${field.name}`} name={field.name} className="form-control" type={field.type ?? "text"} required={required} step={field.type === "number" ? "any" : undefined} defaultValue={form[field.name] ?? ""} />}</div>;
       })}</div><div className="d-flex justify-content-end gap-2 mt-4"><button type="button" className="btn btn-outline-light" onClick={() => { setForm({}); setEditing(null); setFormOpen(false); setFormError(""); }}>Cancel</button><button type="submit" className="btn btn-brand" disabled={fetcher.state !== "idle"}>{fetcher.state !== "idle" ? "Saving…" : "Save"}</button></div></fetcher.Form>
     </section>}

@@ -1,6 +1,7 @@
 import type { MatchScoreDTO, ScoreRule } from "./MatchScoreDTO";
 
 export interface MatchDTO {
+    season?: number | null;
     id: number;
     homeTeam: string;
     awayTeam: string;

@@ -250,6 +250,7 @@ class CalendarImportWriterTest {
         match.setAwayTeamRef(away);
         match.setMatchDate(LocalDateTime.of(2026, 12, 4, 21, 0));
         match.setGameStatus("SCHEDULED");
+        match.setSeason(2026);
         match.setHomeOdds(2.4);
         match.setDrawOdds(3.2);
         match.setAwayOdds(4.1);

@@ -2,15 +2,16 @@ import { useLiveData, isOngoing } from "../hooks/useLiveData";
 import MatchSynchronization from "../components/MatchSynchronization";
 import { useEffect, useState } from "react";
 import { Badge, Button, Col, Container, Row } from "react-bootstrap";
-import { Link } from "react-router";
+import { Link, useFetcher } from "react-router";
 import type { Route } from "./+types/match";
-import type { MatchViewDTO } from "../dtos/MatchViewDTO";
+import MatchTeamComparison from "../components/MatchTeamComparison";
 import { getMatchById } from "../services/match-service";
 import { optionalUser } from "../services/auth-guards";
 import { formatDateTime } from "../services/format-date";
 import { formatOdds } from "../services/format-odds";
 import { rememberMatch } from "../services/recent-matches";
 import MatchScore from "../components/MatchScore";
+import { getMatchStatistics } from "../services/team-statistics-service";
 
 const matchTools = {
   chat: { label: "Match chat", feature: "Match chat", symbol: "◌" },
@@ -40,47 +41,45 @@ function MatchTools({ signedIn, loginHref }: { signedIn: boolean; loginHref: str
 }
 
 export async function clientLoader({
-  params,
+  params, request,
 }: Route.ClientLoaderArgs) {
   const id = Number(params.id);
   if (!Number.isInteger(id) || id <= 0)
     throw new Response("Invalid match id", { status: 400 });
 
-  const [match, user] = await Promise.all([
-    getMatchById(id),
-    optionalUser(),
-  ]);
-  return { match, user };
-}
-
-const seasonMetrics = [
-  ["Matches", "totalMatches"], ["Wins", "wins"], ["Draws", "draws"],
-  ["Losses", "losses"], ["Goals for", "goalsFor"], ["Goals against", "goalsAgainst"],
-] as const;
-
-function SeasonStats({ homeTeam, awayTeam }: Pick<MatchViewDTO, "homeTeam" | "awayTeam">) {
-  if (!homeTeam || !awayTeam) return null;
-  return (
-    <table className="table season-table">
-      <thead><tr><th scope="col">Metric</th><th scope="col">{homeTeam.name}</th><th scope="col">{awayTeam.name}</th></tr></thead>
-      <tbody>
-        {seasonMetrics.map(([label, key]) => (
-          <tr key={key}><th scope="row">{label}</th><td>{homeTeam[key]}</td><td>{awayTeam[key]}</td></tr>
-        ))}
-      </tbody>
-    </table>
-  );
+  const comparisonOnly = new URL(request.url).searchParams.has("_comparison");
+  try {
+    const [match, user] = await Promise.all([
+      getMatchById(id, request.signal),
+      comparisonOnly ? null : optionalUser(),
+    ]);
+    return { match, user, comparison: { matchId: id, ...await getMatchStatistics(match, request.signal) } };
+  } catch (error) {
+    if (!comparisonOnly || request.signal.aborted) throw error;
+    return { match: null, user: null, comparison: { matchId: id, data: null, failed: true } };
+  }
 }
 
 export default function MatchPage({ loaderData }: Route.ComponentProps) {
   const { user } = loaderData;
-  const live = useLiveData(loaderData.match, signal => getMatchById(loaderData.match.id, signal), isOngoing);
+  const initialMatch = loaderData.match;
+  if (!initialMatch) throw new Response("Could not load match.", { status: 503 });
+  const comparisonFetcher = useFetcher<typeof clientLoader>();
+  const live = useLiveData(initialMatch, signal => getMatchById(initialMatch.id, signal), isOngoing);
   const match = live.data;
+  const { load } = comparisonFetcher;
+  const revision = JSON.stringify([match.gameStatus, match.score, match.season, match.competition?.id]);
+  const initialRevision = JSON.stringify([loaderData.match.gameStatus, loaderData.match.score, loaderData.match.season, loaderData.match.competition?.id]);
+  useEffect(() => {
+    if (revision !== initialRevision && match.scoreRule === "FOOTBALL" && match.season != null) {
+      void load(`/match/${match.id}?_comparison=1`);
+    }
+  }, [revision, initialRevision, match.id, match.scoreRule, match.season, load]);
+  const comparison = comparisonFetcher.data?.comparison.matchId === match.id ? comparisonFetcher.data.comparison : loaderData.comparison;
   const userId = user?.id;
   useEffect(() => {
     if (userId !== undefined) rememberMatch(userId, match);
   }, [userId, match]);
-  const [metric, setMetric] = useState<"wins" | "goalsFor" | "goalsAgainst">("wins");
   if (!match.homeTeam || !match.awayTeam || !match.competition) {
     const home = match.homeTeam?.name ?? match.homeTeamName ?? "Home participant";
     const away = match.awayTeam?.name ?? match.awayTeamName ?? "Away participant";
@@ -101,7 +100,6 @@ export default function MatchPage({ loaderData }: Route.ComponentProps) {
       {user?.roles.includes("ROLE_ADMIN") && <Link className="btn btn-outline-light" to={`/admin/matches/${match.id}`}>Manage match</Link>}
     </Container>;
   }
-  const maximum = Math.max(match.homeTeam[metric], match.awayTeam[metric], 1);
   const loginHref = `/login?returnTo=${encodeURIComponent(`/match/${match.id}`)}`;
   const odds = [
     { label: "1", name: match.homeTeam.name, value: match.homeOdds },
@@ -167,26 +165,10 @@ export default function MatchPage({ loaderData }: Route.ComponentProps) {
               ))}
             </Row>
           </section>
-          <section className="comparison-panel">
-            <h2 className="section-title">Team comparison</h2>
-            <div className="segmented" role="group" aria-label="Comparison metric">
-              <button type="button" aria-pressed={metric === "wins"} onClick={() => setMetric("wins")}>Wins</button>
-              <button type="button" aria-pressed={metric === "goalsFor"} onClick={() => setMetric("goalsFor")}>Goals for</button>
-              <button type="button" aria-pressed={metric === "goalsAgainst"} onClick={() => setMetric("goalsAgainst")}>Goals against</button>
-            </div>
-            <div aria-live="polite">
-              {[match.homeTeam, match.awayTeam].map((team) => (
-                <div className="comparison-row" key={team.id}>
-                  <span>{team.name}</span><strong>{team[metric]}</strong>
-                  <progress aria-label={team.name} max={maximum} value={team[metric]} />
-                </div>
-              ))}
-            </div>
-          </section>
-          <details className="data-disclosure">
-            <summary>Full season statistics</summary>
-            <SeasonStats homeTeam={match.homeTeam} awayTeam={match.awayTeam} />
-          </details>
+          <MatchTeamComparison key={match.id} home={match.homeTeam} away={match.awayTeam}
+            competitionName={match.competition.name} season={match.season} football={match.scoreRule === "FOOTBALL"}
+            data={comparison.data} failed={comparison.failed} busy={comparisonFetcher.state !== "idle"}
+            onRetry={() => void load(`/match/${match.id}?_comparison=1`)} />
         </Col>
         <Col lg={4}>
           <MatchTools key={match.id} signedIn={Boolean(user)} loginHref={loginHref} />

@@ -46,6 +46,7 @@ public interface MatchMapper {
     @Mapping(target = "lastModifiedBy", ignore = true)
     @Mapping(target = "lastModifiedAt", ignore = true)
     @Mapping(target = "finishedAt", ignore = true)
+    @Mapping(target = "statisticsContribution", ignore = true)
     Match toEntity(MatchDTO dto);
 
     MatchScore toScore(MatchScoreDTO dto);

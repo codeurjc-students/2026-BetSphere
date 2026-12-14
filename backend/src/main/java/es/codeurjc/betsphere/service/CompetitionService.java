@@ -14,6 +14,7 @@ import es.codeurjc.betsphere.model.Team;
 import es.codeurjc.betsphere.model.ScoreRule;
 import es.codeurjc.betsphere.repository.CompetitionRepository;
 import es.codeurjc.betsphere.repository.TeamRepository;
+import es.codeurjc.betsphere.repository.TeamStatisticsRepository;
 import es.codeurjc.betsphere.repository.MatchRepository;
 import es.codeurjc.betsphere.repository.ExternalCompetitionReferenceRepository;
 
@@ -24,15 +25,17 @@ public class CompetitionService {
     private final TeamRepository teamRepository;
     private final MatchRepository matchRepository;
     private final ExternalCompetitionReferenceRepository externalReferences;
+    private final TeamStatisticsRepository statistics;
 
     public CompetitionService(CompetitionRepository competitionRepository, SportService sportService,
             TeamRepository teamRepository, MatchRepository matchRepository,
-            ExternalCompetitionReferenceRepository externalReferences) {
+            ExternalCompetitionReferenceRepository externalReferences, TeamStatisticsRepository statistics) {
         this.competitionRepository = competitionRepository;
         this.sportService = sportService;
         this.teamRepository = teamRepository;
         this.matchRepository = matchRepository;
         this.externalReferences = externalReferences;
+        this.statistics = statistics;
     }
 
     public List<Competition> findAll() {
@@ -118,6 +121,7 @@ public class CompetitionService {
             throw new IllegalStateException("Cannot delete a competition that has teams. Remove its teams first.");
         }
         externalReferences.deleteByCompetitionId(id);
+        statistics.deleteByCompetitionId(id);
         competitionRepository.delete(competition);
     }
 

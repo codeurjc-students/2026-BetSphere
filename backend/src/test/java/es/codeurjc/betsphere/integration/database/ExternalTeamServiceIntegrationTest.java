@@ -71,7 +71,6 @@ class ExternalTeamServiceIntegrationTest {
     void ambiguousNamesHaveNoSideEffectsAndExplicitChoicePersistsTheCuratedTeam() {
         var competitionId = mappedCompetition().getId();
         var first = teams.save(new Team("Review Atletico QA", "Spain", "/images/curated.png"));
-        first.setWins(7);
         var second = teams.save(new Team("Review Atletico QA CF", "Spain", null));
         var firstId = first.getId();
         var secondId = second.getId();
@@ -99,7 +98,7 @@ class ExternalTeamServiceIntegrationTest {
         assertThat(linked.getName()).isEqualTo("Review Atletico QA");
         assertThat(linked.getCountry()).isEqualTo("Spain");
         assertThat(linked.getLogoUrl()).isEqualTo("/images/curated.png");
-        assertThat(linked.getWins()).isEqualTo(7);
+        assertThat(linked.getStatistics()).isEmpty();
         assertThat(teams.count()).isEqualTo(teamCount);
         assertThat(references.count()).isEqualTo(referenceCount + 1);
         assertThat(competitions.findById(competitionId).orElseThrow().getTeams())

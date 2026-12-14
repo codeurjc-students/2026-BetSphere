@@ -6,7 +6,8 @@ export async function requireUser({ request }: { request: Request }) {
   await restoreSession();
   const { accessToken, user } = useAuthStore.getState();
   if (!accessToken || !user) {
-    const returnTo = new URL(request.url).pathname;
+    const url = new URL(request.url);
+    const returnTo = `${url.pathname}${url.search}`;
     throw redirect(`/login?returnTo=${encodeURIComponent(returnTo)}`);
   }
   return user;

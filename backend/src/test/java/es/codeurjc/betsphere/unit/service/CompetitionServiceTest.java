@@ -18,7 +18,7 @@ class CompetitionServiceTest {
     @Test
     void rejectsAnUnknownCompetition() {
         var service = new CompetitionService(mock(CompetitionRepository.class), mock(SportService.class),
-                mock(TeamRepository.class), mock(MatchRepository.class), mock(ExternalCompetitionReferenceRepository.class));
+                mock(TeamRepository.class), mock(MatchRepository.class), mock(ExternalCompetitionReferenceRepository.class), mock(es.codeurjc.betsphere.repository.TeamStatisticsRepository.class));
 
         assertThatThrownBy(() -> service.findById(99L)).isInstanceOf(NoSuchElementException.class);
     }
@@ -28,7 +28,7 @@ class CompetitionServiceTest {
         var competitions = mock(CompetitionRepository.class);
         org.mockito.Mockito.when(competitions.existsByNameIgnoreCase("La Liga")).thenReturn(true);
         var service = new CompetitionService(competitions, mock(SportService.class),
-                mock(TeamRepository.class), mock(MatchRepository.class), mock(ExternalCompetitionReferenceRepository.class));
+                mock(TeamRepository.class), mock(MatchRepository.class), mock(ExternalCompetitionReferenceRepository.class), mock(es.codeurjc.betsphere.repository.TeamStatisticsRepository.class));
         var duplicate = new es.codeurjc.betsphere.model.Competition(" La Liga ", "Spain", null, null);
 
         assertThatThrownBy(() -> service.save(duplicate, 1L)).isInstanceOf(IllegalArgumentException.class)

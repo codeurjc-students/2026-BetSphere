@@ -55,7 +55,6 @@ class ExternalTeamServiceTest {
     void existingIdentityWinsOverChangedProviderNamesAndKeepsCuratedData() {
         var team = team(10L, "Barcelona");
         team.setLogoUrl("/images/curated.png");
-        team.setWins(7);
         when(references.findByProviderAndExternalId(FOOTBALL_DATA, "81"))
                 .thenReturn(Optional.of(new ExternalTeamReference(FOOTBALL_DATA, "81", team)));
 
@@ -67,7 +66,7 @@ class ExternalTeamServiceTest {
         assertThat(team.getName()).isEqualTo("Barcelona");
         assertThat(team.getCountry()).isEqualTo("Spain");
         assertThat(team.getLogoUrl()).isEqualTo("/images/curated.png");
-        assertThat(team.getWins()).isEqualTo(7);
+        assertThat(team.getStatistics()).isEmpty();
         assertThat(competition.getTeams()).containsExactly(team);
         verify(teams, never()).findAll();
         verify(teams, never()).save(any());

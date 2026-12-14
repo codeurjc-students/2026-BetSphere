@@ -24,7 +24,7 @@ class TeamApiE2ETest {
     private TeamRepository teams;
 
     @Test
-    void teamEndpointReturnsProfileAndSeasonStatistics() {
+    void teamEndpointReturnsProfileWithoutUnscopedStatistics() {
         var team = teams.findByName("Real Madrid").orElseThrow();
 
         given().port(port).pathParam("id", team.getId())
@@ -32,6 +32,6 @@ class TeamApiE2ETest {
                 .then().statusCode(200)
                 .body("name", org.hamcrest.Matchers.equalTo("Real Madrid"))
                 .body("country", org.hamcrest.Matchers.equalTo("Spain"))
-                .body("totalMatches", org.hamcrest.Matchers.equalTo(team.getTotalMatches()));
+                .body("containsKey('totalMatches')", org.hamcrest.Matchers.is(false));
     }
 }

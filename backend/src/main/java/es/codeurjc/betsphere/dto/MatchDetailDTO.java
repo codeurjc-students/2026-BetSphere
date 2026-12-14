@@ -23,5 +23,6 @@ public record MatchDetailDTO(
         LocalDateTime lastModifiedAt,
         String homeTeamName,
         String awayTeamName,
-        MatchSyncControlDTO synchronization
+        MatchSyncControlDTO synchronization,
+        Integer season
 ) {}

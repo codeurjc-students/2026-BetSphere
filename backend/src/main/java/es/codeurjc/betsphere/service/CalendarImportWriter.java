@@ -110,11 +110,22 @@ public class CalendarImportWriter {
             // Read only the ID above, then lock the match before loading its editable data.
             Match existing = matches.findByIdForUpdate(existingId.get())
                     .orElseThrow(() -> new NoSuchElementException("Imported match no longer exists."));
+            if (existing.getCompetition() == null || !existing.getCompetition().getId().equals(competitionId)
+                    || existing.getHomeTeamRef() == null || existing.getAwayTeamRef() == null
+                    || !existing.getHomeTeamRef().getId().equals(home.team().getId())
+                    || !existing.getAwayTeamRef().getId().equals(away.team().getId())
+                    || (existing.getSeason() != null && existing.getSeason() != season)) {
+                pending.add(new CalendarImportIssue(fixture.externalId(), CalendarImportIssueReason.IDENTITY_CONFLICT, List.of()));
+                continue;
+            }
+            boolean recoveredSeason = existing.getSeason() == null;
+            if (recoveredSeason) matchService.recoverImportedSeason(existing.getId(), season);
             issue = updateConflict(existing, fixture, competition, home.team(), away.team(), kickoff);
             if (issue != null) {
                 pending.add(new CalendarImportIssue(fixture.externalId(), issue, List.of()));
             } else if (Objects.equals(existing.getMatchDate(), kickoff)) {
-                unchanged++;
+                if (recoveredSeason) updated++;
+                else unchanged++;
             } else {
                 Match requested = newMatch(fixture, competition, home.team(), away.team(), kickoff);
                 requested.setHomeOdds(existing.getHomeOdds());
@@ -173,6 +184,7 @@ public class CalendarImportWriter {
         match.setHomeTeamRef(home);
         match.setAwayTeamRef(away);
         match.setMatchDate(kickoff);
+        match.setSeason(fixture.season());
         match.setGameStatus(fixture.status().name());
         if (fixture.status() == ExternalMatchStatus.PLAYING || fixture.status() == ExternalMatchStatus.FINISHED) {
             match.setScore(MatchScore.totals(fixture.homeScore(), fixture.awayScore()));

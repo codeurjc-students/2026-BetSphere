@@ -26,7 +26,7 @@ class MatchSyncWriterTest {
     private final TeamRepository localTeams = mock(TeamRepository.class);
     private final CompetitionRepository localCompetitions = mock(CompetitionRepository.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-08T12:00:00Z"), ZoneOffset.UTC);
-    private final MatchService domain = new MatchService(matches, localTeams, localCompetitions, clock, references);
+    private final MatchService domain = new MatchService(matches, localTeams, localCompetitions, clock, references, mock(TeamStatisticsService.class));
     private final MatchSyncWriter writer = new MatchSyncWriter(matches, references, competitions, teams, domain, clock);
     private final User author = new User();
     private Match match;
@@ -66,6 +66,7 @@ class MatchSyncWriterTest {
         assertThat(sync(ExternalMatchStatus.FINISHED, 2, 1)).isEqualTo(MatchSyncOutcome.UPDATED);
         assertThat(match.getGameStatus()).isEqualTo("FINISHED");
         assertThat(match.getScore()).isEqualTo(MatchScore.totals(2, 1));
+        assertThat(match.getSeason()).isEqualTo(2026);
         assertThat(match.getFinishedAt()).isEqualTo(LocalDateTime.now(clock));
         assertThat(match.getId()).isEqualTo(10L);
         assertThat(match.getMatchDate()).isEqualTo(LocalDateTime.of(2026, 12, 8, 20, 0));

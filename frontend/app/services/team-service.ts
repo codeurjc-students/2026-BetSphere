@@ -5,9 +5,9 @@ import type { PageDTO } from "../dtos/PageDTO";
 
 const API_URL = "/api/v1/teams";
 
-export async function getTeam(id: number): Promise<TeamDTO> {
+export async function getTeam(id: number, signal?: AbortSignal): Promise<TeamDTO> {
   try {
-    const response = await apiFetch(`${API_URL}/${id}`);
+    const response = await apiFetch(`${API_URL}/${id}`, { signal });
     return response.json();
   } catch (error) {
     throwRouteResponse(error, "Could not load team.");

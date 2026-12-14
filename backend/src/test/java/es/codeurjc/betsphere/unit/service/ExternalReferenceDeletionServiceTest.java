@@ -40,20 +40,20 @@ class ExternalReferenceDeletionServiceTest {
     private final ExternalMatchReferenceRepository matchReferences = mock(ExternalMatchReferenceRepository.class);
     private final ExternalTeamReferenceRepository teamReferences = mock(ExternalTeamReferenceRepository.class);
     private final ExternalCompetitionReferenceRepository competitionReferences = mock(ExternalCompetitionReferenceRepository.class);
-    private final MatchService matchService = new MatchService(matches, teams, competitions, Clock.systemUTC(), matchReferences);
-    private final TeamService teamService = new TeamService(teams, matches, teamReferences);
+    private final MatchService matchService = new MatchService(matches, teams, competitions, Clock.systemUTC(), matchReferences, mock(es.codeurjc.betsphere.service.TeamStatisticsService.class));
+    private final TeamService teamService = new TeamService(teams, matches, teamReferences, mock(es.codeurjc.betsphere.repository.TeamStatisticsRepository.class));
     private final CompetitionService competitionService = new CompetitionService(
-            competitions, mock(SportService.class), teams, matches, competitionReferences);
+            competitions, mock(SportService.class), teams, matches, competitionReferences, mock(es.codeurjc.betsphere.repository.TeamStatisticsRepository.class));
 
     @Test
     void matchReferenceIsRemovedBeforeItsMatchWithoutDeletingOtherResources() {
         Match match = new Match();
-        when(matches.findById(1L)).thenReturn(Optional.of(match));
+        when(matches.findByIdForUpdate(1L)).thenReturn(Optional.of(match));
 
         matchService.delete(1L);
 
         InOrder deletion = inOrder(matchReferences, matches);
-        deletion.verify(matches).findById(1L);
+        deletion.verify(matches).findByIdForUpdate(1L);
         deletion.verify(matchReferences).deleteByMatchId(1L);
         deletion.verify(matches).delete(match);
         verifyNoInteractions(teams, competitions, teamReferences, competitionReferences);
@@ -154,7 +154,7 @@ class ExternalReferenceDeletionServiceTest {
     @Test
     void failedMatchReferenceCleanupStopsParentDeletion() {
         Match match = new Match();
-        when(matches.findById(1L)).thenReturn(Optional.of(match));
+        when(matches.findByIdForUpdate(1L)).thenReturn(Optional.of(match));
         doThrow(new DataIntegrityViolationException("Failed reference deletion")).when(matchReferences).deleteByMatchId(1L);
 
         assertThatThrownBy(() -> matchService.delete(1L)).isInstanceOf(DataIntegrityViolationException.class);

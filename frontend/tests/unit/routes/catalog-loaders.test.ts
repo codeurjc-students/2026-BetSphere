@@ -17,8 +17,8 @@ afterEach(() => {
 
 const sport = (id: string) => loadSport({ params: { id } } as Parameters<typeof loadSport>[0]);
 const competition = (id: string) => loadCompetition({ params: { id } } as Parameters<typeof loadCompetition>[0]);
-const match = (id: string) => loadMatch({ params: { id } } as Parameters<typeof loadMatch>[0]);
-const team = (id: string) => loadTeam({ params: { id } } as Parameters<typeof loadTeam>[0]);
+const match = (id: string) => loadMatch({ params: { id }, request: new Request(`http://localhost/match/${id}`) } as Parameters<typeof loadMatch>[0]);
+const team = (id: string) => loadTeam({ params: { id }, request: new Request(`http://localhost/team/${id}`) } as Parameters<typeof loadTeam>[0]);
 
 it.each([
   { resource: "sport", load: sport },
@@ -70,7 +70,7 @@ it("loads match details for an anonymous visitor", async () => {
   vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json(fixture)));
   vi.mocked(optionalUser).mockResolvedValue(null);
 
-  await expect(match("12")).resolves.toEqual({ match: fixture, user: null });
+  await expect(match("12")).resolves.toEqual({ match: fixture, user: null, comparison: { matchId: 12, data: null, failed: false } });
 });
 
 it("selects the competition that contains the requested team", async () => {
@@ -78,10 +78,12 @@ it("selects the competition that contains the requested team", async () => {
   const selectedCompetition = { id: 2, name: "La Liga", teams: [selectedTeam], matches: [] };
   const fetchMock = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json(selectedTeam))
-    .mockResolvedValueOnce(Response.json({ content: [{ id: 1, teams: [{ id: 13 }], matches: [] }, selectedCompetition] }));
+    .mockResolvedValueOnce(Response.json({ content: [{ id: 1, teams: [{ id: 13 }], matches: [] }, selectedCompetition] }))
+    .mockResolvedValueOnce(Response.json([]));
   vi.stubGlobal("fetch", fetchMock);
 
-  await expect(team("12")).resolves.toEqual({ team: selectedTeam, competition: selectedCompetition, matches: [] });
+  await expect(team("12")).resolves.toEqual({ team: selectedTeam, competition: selectedCompetition, matches: [],
+    statistics: { scopes: [], competitionId: undefined, season: undefined, data: null, failed: false } });
 });
 
 it("loads the team's saved matches by participant ID across competitions, including renamed teams", async () => {

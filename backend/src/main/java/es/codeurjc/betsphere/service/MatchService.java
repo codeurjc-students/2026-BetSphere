@@ -42,14 +42,17 @@ public class MatchService {
     private final TeamRepository teamRepository;
     private final CompetitionRepository competitionRepository;
     private final ExternalMatchReferenceRepository externalReferences;
+    private final TeamStatisticsService statistics;
 
     public MatchService(MatchRepository matchRepo, TeamRepository teamRepository,
-            CompetitionRepository competitionRepository, Clock clock, ExternalMatchReferenceRepository externalReferences) {
+            CompetitionRepository competitionRepository, Clock clock, ExternalMatchReferenceRepository externalReferences,
+            TeamStatisticsService statistics) {
         this.matchRepo = matchRepo;
         this.clock = clock;
         this.teamRepository = teamRepository;
         this.competitionRepository = competitionRepository;
         this.externalReferences = externalReferences;
+        this.statistics = statistics;
     }
 
     public List<Match> getAllMatches(){
@@ -94,7 +97,9 @@ public class MatchService {
         validate(match);
         applyStatus(match, match.getGameStatus(), true);
         markModified(match, author);
-        return matchRepo.save(match);
+        Match saved = matchRepo.save(match);
+        statistics.synchronize(saved);
+        return saved;
     }
 
     @Transactional
@@ -112,6 +117,14 @@ public class MatchService {
     private Match updateDetails(Long id, Match data, User author, boolean fromProvider) {
         Match match = getMatchForUpdate(id);
         assignRelationships(data);
+        if (data.getSeason() == null && match.getCompetition() != null
+                && match.getCompetition().getId().equals(data.getCompetition().getId())) {
+            data.setSeason(match.getSeason());
+        }
+        if (!fromProvider && !Objects.equals(match.getSeason(), data.getSeason())
+                && externalReferences.findByMatchId(id).isPresent()) {
+            throw new IllegalArgumentException("An imported match cannot change its verified season.");
+        }
         if (data.getScore() != null && !Objects.equals(data.getScore(), match.getScore())) {
             requireScoreEditing(data.getGameStatus() == null ? match.getGameStatus() : data.getGameStatus());
         }
@@ -147,6 +160,7 @@ public class MatchService {
         match.setHomeTeamRef(data.getHomeTeamRef());
         match.setAwayTeamRef(data.getAwayTeamRef());
         match.setCompetition(data.getCompetition());
+        match.setSeason(data.getSeason());
         match.setMatchDate(data.getMatchDate());
         match.setHomeOdds(data.getHomeOdds());
         match.setDrawOdds(data.getDrawOdds());
@@ -164,6 +178,7 @@ public class MatchService {
         } else {
             markModified(match, author);
         }
+        statistics.synchronize(match);
         return matchRepo.save(match);
     }
 
@@ -185,6 +200,7 @@ public class MatchService {
         match.setBestOfSets(format);
         match.setScore(score);
         if (changed) markModified(match, author);
+        statistics.synchronize(match);
         return matchRepo.save(match);
     }
 
@@ -199,7 +215,20 @@ public class MatchService {
         if (!Objects.equals(previousStatus, status) || !Objects.equals(previousScore, match.getScore())) {
             markModified(match, author);
         }
+        statistics.synchronize(match);
         return matchRepo.save(match);
+    }
+
+    /** Verified import/synchronization metadata; does not overwrite administrator score or audit fields. */
+    @Transactional
+    public void recoverImportedSeason(Long id, int season) {
+        es.codeurjc.betsphere.model.TeamStatistics.validateSeason(season);
+        Match match = getMatchForUpdate(id);
+        if (match.getSeason() != null && match.getSeason() != season) {
+            throw new IllegalArgumentException("Imported season conflicts with the saved season.");
+        }
+        match.setSeason(season);
+        statistics.synchronize(match);
     }
 
     private Match getMatchForUpdate(Long id) {
@@ -220,7 +249,8 @@ public class MatchService {
     }
 
     private boolean sameDetails(Match current, Match requested) {
-        return Objects.equals(current.getHomeTeamRef() == null ? null : current.getHomeTeamRef().getId(), requested.getHomeTeamRef().getId())
+        return Objects.equals(current.getSeason(), requested.getSeason())
+                && Objects.equals(current.getHomeTeamRef() == null ? null : current.getHomeTeamRef().getId(), requested.getHomeTeamRef().getId())
                 && Objects.equals(current.getAwayTeamRef() == null ? null : current.getAwayTeamRef().getId(), requested.getAwayTeamRef().getId())
                 && Objects.equals(current.getCompetition() == null ? null : current.getCompetition().getId(), requested.getCompetition().getId())
                 && Objects.equals(current.getMatchDate(), requested.getMatchDate())
@@ -290,7 +320,8 @@ public class MatchService {
 
     @Transactional
     public void delete(Long id) {
-        Match match = getMatch(id);
+        Match match = getMatchForUpdate(id);
+        statistics.remove(match);
         externalReferences.deleteByMatchId(id);
         matchRepo.delete(match);
     }
